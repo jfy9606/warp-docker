@@ -15,7 +15,7 @@ Create one state directory per WARP registration. The wgcf-account.toml file sta
 ~~~bash
 mkdir -p profiles-xray/.state/wgcf/home profiles-xray/wireguard
 
-docker compose -f docker-compose.xray.yml run --rm --entrypoint sh xray -lc 'cd /profiles/.state/wgcf/home && wgcf register'
+docker compose -f docker-compose.xray.yml run --rm --entrypoint sh xray -lc 'cd /profiles/.state/wgcf/home && wgcf register --accept-tos'
 
 docker compose -f docker-compose.xray.yml run --rm --entrypoint sh xray -lc 'cd /profiles/.state/wgcf/home && wgcf generate --keepalive --profile /profiles/wireguard/home.conf'
 ~~~
