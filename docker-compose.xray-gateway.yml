@@ -1,6 +1,5 @@
-# Single WGCF/Usque profile as an L3 gateway.
-# Create the external macvlan network before starting this Compose project.
-# The renderer loads only XRAY_TUN_PROFILE and enables the Xray TUN inbound.
+# Single WGCF/Usque profile as a dual-stack L3 gateway.
+# Create the external dual-stack macvlan network before starting this project.
 
 services:
   xray-gateway:
@@ -21,6 +20,8 @@ services:
     sysctls:
       net.ipv4.ip_forward: "1"
       net.ipv4.conf.all.rp_filter: "0"
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv6.conf.default.disable_ipv6: "0"
       net.ipv6.conf.all.forwarding: "1"
       net.ipv6.conf.all.accept_ra: "2"
     environment:
@@ -31,13 +32,14 @@ services:
       XRAY_TUN_PROFILE: ${XRAY_TUN_PROFILE:-}
       XRAY_SOCKS_ENABLE: ${XRAY_GATEWAY_SOCKS_ENABLE:-0}
       XRAY_SOCKS_BASE_PORT: ${XRAY_SOCKS_BASE_PORT:-1080}
-      XRAY_SOCKS_LISTEN: ${XRAY_SOCKS_LISTEN:-0.0.0.0}
+      XRAY_SOCKS_LISTEN: ${XRAY_SOCKS_LISTEN:-::}
       XRAY_MASQUE_ALPN: ${XRAY_MASQUE_ALPN:-h3}
     volumes:
       - ${XRAY_PROFILE_DIR:-./profiles-xray}:/profiles
     networks:
       warp-lan:
         ipv4_address: ${XRAY_GATEWAY_IPV4:-192.168.1.251}
+        ipv6_address: ${XRAY_GATEWAY_IPV6:-fd42:4242:2189:ac::251}
 
 networks:
   warp-lan:
