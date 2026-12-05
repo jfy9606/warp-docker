@@ -13,6 +13,21 @@ The project has two independent provider choices and two network-delivery choice
 
 Use the simple Compose file for a single official-client SOCKS5 endpoint. The dedicated macvlan gateway files are L3 gateway deployments; they are not overlays on the host-network SOCKS configurations.
 
+## IPv6 / dual-stack networking
+
+All four deployment styles support IPv4 and IPv6. The official-client bridge projects create IPv6-enabled Compose networks, publish the SOCKS ports on both address families, and let GOST use a dual-stack wildcard listener. Xray SOCKS inbounds use `::`, which accepts IPv6 and IPv4. The macvlan gateway deployments reserve both an IPv4 and an IPv6 LAN address.
+
+Enable IPv6 in the Linux Docker daemon before starting the Compose projects. For a complete `daemon.json` example, host sysctls, macvlan network creation and verification commands, see [Docker IPv6 setup](docs/docker-ipv6.md).
+
+For IPv6 SOCKS testing, use an IPv6 loopback address from the Docker host:
+
+~~~bash
+curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace
+~~~
+
+For LAN gateway testing, use both an IPv4 route and an IPv6 route through the matching macvlan address. The Xray WireGuard profile must contain an IPv6 interface address and `::/0` in `AllowedIPs`; a Usque profile must include its `ipv6` address. IPv6 transport still depends on the host LAN, Docker/kernel configuration and the WARP registration supporting IPv6.
+
+
 ## 1. Official Cloudflare client
 
 ### One official client with SOCKS5
