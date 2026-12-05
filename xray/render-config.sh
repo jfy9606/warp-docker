@@ -240,7 +240,7 @@ for file in "${profiles[@]}"; do
     if [[ "$SOCKS_ENABLE" == "1" ]]; then
         inbound_tag="socks-$tag"
         inbound="$(jq -n --arg tag "$inbound_tag" --arg listen "$SOCKS_LISTEN" --argjson port "$port" '
-          {tag:$tag,listen:$listen,port:$port,protocol:"socks",settings:{auth:"noauth",udp:true,ip:"127.0.0.1"}}')"
+          {tag:$tag,listen:$listen,port:$port,protocol:"socks",settings:{auth:"noauth",udp:true}}')"
         inbounds="$(jq -c --argjson item "$inbound" '. + [$item]' <<<"$inbounds")"
         rule="$(jq -n --arg inbound "$inbound_tag" --arg outbound "$tag" '
           {type:"field",inboundTag:[$inbound],outboundTag:$outbound}')"
