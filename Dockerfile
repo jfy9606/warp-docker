@@ -1,9 +1,9 @@
 ARG BASE_IMAGE=debian:trixie-slim
 
 # download and extract the GOST binary in a separate stage
-FROM alpine:3.24 AS gost-builder
+FROM alpine:3.25 AS gost-builder
 
-ARG GOST_VERSION=3.2.6
+ARG GOST_VERSION=3.3.3
 ARG TARGETPLATFORM
 
 RUN set -eux; \
@@ -29,7 +29,8 @@ ARG GOST_VERSION
 ARG COMMIT_SHA
 
 LABEL org.opencontainers.image.authors="cmj2002"
-LABEL org.opencontainers.image.url="https://github.com/cmj2002/warp-docker"
+LABEL org.opencontainers.image.url="https://github.com/jfy9606/warp-docker"
+LABEL org.opencontainers.image.source="https://github.com/jfy9606/warp-docker"
 LABEL WARP_VERSION=${WARP_VERSION}
 LABEL GOST_VERSION=${GOST_VERSION}
 LABEL COMMIT_SHA=${COMMIT_SHA}
@@ -50,18 +51,9 @@ RUN set -eux; \
     echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ ${VERSION_CODENAME} main" \
       > /etc/apt/sources.list.d/cloudflare-client.list; \
     apt-get update; \
-    apt-get install -y --no-install-recommends cloudflare-warp; \
-    \
-    # warp-svc does not use the GUI packages below (they are only needed by
-    # the graphical WARP client). Drop them from the header of the installed
-    # package first so that apt agrees to purge them, saving ~400MB.
-    sed -i 's/, libwebkit2gtk-4.1-0//; s/, libayatana-appindicator3-1//; s/, desktop-file-utils//' /var/lib/dpkg/status; \
-    apt-get purge -y --allow-change-held-packages \
-      libwebkit2gtk-4.1-0 \
-      libayatana-appindicator3-1 \
-      desktop-file-utils \
-      libgtk-3-0 \
-      libgtk-3-common; \
+    # cloudflare-mesh is Cloudflare's headless daemon + CLI package (2026.9+).
+    # It avoids GUI dependencies and editing dpkg's package database.
+    apt-get install -y --no-install-recommends cloudflare-mesh; \
     apt-get autoremove -y; \
     apt-get clean; \
     rm -rf /var/lib/apt/lists/*; \
