@@ -3,14 +3,46 @@ set -euo pipefail
 
 PROFILE_DIR="${XRAY_PROFILE_DIR:-/profiles}"
 CONFIG_FILE="${XRAY_CONFIG_FILE:-/etc/xray/config.json}"
+NETWORK_MODE="${XRAY_NETWORK_MODE:-socks5}"
+SOCKS_ENABLE="${XRAY_SOCKS_ENABLE:-}"
 SOCKS_BASE_PORT="${XRAY_SOCKS_BASE_PORT:-1080}"
-SOCKS_LISTEN="${XRAY_SOCKS_LISTEN:-127.0.0.1}"
+SOCKS_LISTEN="${XRAY_SOCKS_LISTEN:-0.0.0.0}"
 MASQUE_ALPN="${XRAY_MASQUE_ALPN:-h3}"
 TUN_ENABLED="${XRAY_TUN_ENABLED:-0}"
 TUN_PROFILE="${XRAY_TUN_PROFILE:-}"
 
+case "$NETWORK_MODE" in
+    socks5|gateway) ;;
+    *)
+        echo "[FATAL] XRAY_NETWORK_MODE must be socks5 or gateway." >&2
+        exit 1
+        ;;
+esac
+
+if [[ -z "$SOCKS_ENABLE" ]]; then
+    if [[ "$NETWORK_MODE" == "gateway" ]]; then SOCKS_ENABLE=0; else SOCKS_ENABLE=1; fi
+fi
+if [[ "$SOCKS_ENABLE" != "0" && "$SOCKS_ENABLE" != "1" ]]; then
+    echo "[FATAL] XRAY_SOCKS_ENABLE must be 0 or 1." >&2
+    exit 1
+fi
+if [[ "$NETWORK_MODE" == "gateway" ]]; then
+    TUN_ENABLED=1
+fi
+if [[ "$TUN_ENABLED" != "0" && "$TUN_ENABLED" != "1" ]]; then
+    echo "[FATAL] XRAY_TUN_ENABLED must be 0 or 1." >&2
+    exit 1
+fi
 if [[ "$MASQUE_ALPN" != "h2" && "$MASQUE_ALPN" != "h3" ]]; then
     echo "[FATAL] XRAY_MASQUE_ALPN must be h2 or h3." >&2
+    exit 1
+fi
+if [[ "$SOCKS_ENABLE" == "0" && "$TUN_ENABLED" == "0" ]]; then
+    echo "[FATAL] Enable at least one of XRAY_SOCKS_ENABLE or XRAY_TUN_ENABLED." >&2
+    exit 1
+fi
+if [[ ! "$SOCKS_BASE_PORT" =~ ^[0-9]+$ ]] || (( SOCKS_BASE_PORT < 1 || SOCKS_BASE_PORT > 65535 )); then
+    echo "[FATAL] XRAY_SOCKS_BASE_PORT must be between 1 and 65535." >&2
     exit 1
 fi
 
@@ -33,6 +65,45 @@ MASQUE:    put usque-generated *.json files in $PROFILE_DIR/masque/
 See docs/xray-warp-profiles.md for registration and import commands.
 EOF
     exit 1
+fi
+
+profile_tag_for() {
+    local file="$1" filename extension basename safe_name
+    filename="${file##*/}"
+    extension="${filename##*.}"
+    basename="${filename%.*}"
+    safe_name="$(printf '%s' "$basename" | sed 's/[^A-Za-z0-9_-]/-/g')"
+    if [[ -z "$safe_name" ]]; then
+        echo "[FATAL] Invalid profile filename: $filename" >&2
+        return 1
+    fi
+    case "$extension" in
+        conf) printf 'wg-%s' "$safe_name" ;;
+        json) printf 'masque-%s' "$safe_name" ;;
+        *) echo "[FATAL] Unsupported profile extension: $file" >&2; return 1 ;;
+    esac
+}
+
+# The L3 gateway is deliberately one-client/one-profile. If more profile files
+# are present, XRAY_TUN_PROFILE selects exactly one; the others are ignored.
+if [[ "$NETWORK_MODE" == "gateway" ]]; then
+    if [[ -z "$TUN_PROFILE" ]]; then
+        TUN_PROFILE="$(profile_tag_for "${profiles[0]}")"
+    fi
+    selected_profiles=()
+    for file in "${profiles[@]}"; do
+        if [[ "$(profile_tag_for "$file")" == "$TUN_PROFILE" ]]; then
+            selected_profiles+=("$file")
+        fi
+    done
+    if (( ${#selected_profiles[@]} != 1 )); then
+        echo "[FATAL] Gateway profile '$TUN_PROFILE' must match exactly one imported file." >&2
+        echo "[INFO] Available profiles:" >&2
+        for file in "${profiles[@]}"; do echo "  $(profile_tag_for "$file") <- $file" >&2; done
+        exit 1
+    fi
+    profiles=("${selected_profiles[@]}")
+    echo "[xray] Gateway mode: loading only $TUN_PROFILE."
 fi
 
 outbounds='[]'
@@ -65,15 +136,9 @@ ini_values() {
 for file in "${profiles[@]}"; do
     filename="${file##*/}"
     extension="${filename##*.}"
-    basename="${filename%.*}"
-    safe_name="$(printf '%s' "$basename" | sed 's/[^A-Za-z0-9_-]/-/g')"
-    if [[ -z "$safe_name" ]]; then
-        echo "[FATAL] Invalid profile filename: $filename" >&2
-        exit 1
-    fi
+    tag="$(profile_tag_for "$file")"
 
     if [[ "$extension" == "conf" ]]; then
-        tag="wg-$safe_name"
         mapfile -t addresses < <(ini_values "$file" Interface Address | tr ',' '\n' | trim_values)
         mapfile -t allowed_ips < <(ini_values "$file" Peer AllowedIPs | tr ',' '\n' | trim_values)
         private_key="$(ini_values "$file" Interface PrivateKey | head -n 1)"
@@ -108,7 +173,6 @@ for file in "${profiles[@]}"; do
             }
           }')"
     elif [[ "$extension" == "json" ]]; then
-        tag="masque-$safe_name"
         if [[ "$MASQUE_ALPN" == "h2" ]]; then
             server_address="$(jq -r '.endpoint_h2_v4 // empty' "$file")"
             server_address="${server_address:-162.159.198.2}"
@@ -173,23 +237,26 @@ for file in "${profiles[@]}"; do
     tags+=("$tag")
     outbounds="$(jq -c --argjson item "$outbound" '. + [$item]' <<<"$outbounds")"
 
-    inbound_tag="socks-$tag"
-    inbound="$(jq -n --arg tag "$inbound_tag" --arg listen "$SOCKS_LISTEN" --argjson port "$port" '
-      {tag:$tag,listen:$listen,port:$port,protocol:"socks",settings:{auth:"noauth",udp:true,ip:"127.0.0.1"}}')"
-    inbounds="$(jq -c --argjson item "$inbound" '. + [$item]' <<<"$inbounds")"
-    rule="$(jq -n --arg inbound "$inbound_tag" --arg outbound "$tag" '
-      {type:"field",inboundTag:[$inbound],outboundTag:$outbound}')"
-    rules="$(jq -c --argjson item "$rule" '. + [$item]' <<<"$rules")"
-
-    echo "[xray] Imported $file -> SOCKS5 $SOCKS_LISTEN:$port ($tag)"
-    port=$((port + 1))
+    if [[ "$SOCKS_ENABLE" == "1" ]]; then
+        inbound_tag="socks-$tag"
+        inbound="$(jq -n --arg tag "$inbound_tag" --arg listen "$SOCKS_LISTEN" --argjson port "$port" '
+          {tag:$tag,listen:$listen,port:$port,protocol:"socks",settings:{auth:"noauth",udp:true,ip:"127.0.0.1"}}')"
+        inbounds="$(jq -c --argjson item "$inbound" '. + [$item]' <<<"$inbounds")"
+        rule="$(jq -n --arg inbound "$inbound_tag" --arg outbound "$tag" '
+          {type:"field",inboundTag:[$inbound],outboundTag:$outbound}')"
+        rules="$(jq -c --argjson item "$rule" '. + [$item]' <<<"$rules")"
+        echo "[xray] Imported $file -> SOCKS5 $SOCKS_LISTEN:$port ($tag)"
+        port=$((port + 1))
+    else
+        echo "[xray] Imported $file -> outbound $tag"
+    fi
 done
 
 if [[ "$TUN_ENABLED" == "1" ]]; then
     if [[ -z "$TUN_PROFILE" ]]; then TUN_PROFILE="${tags[0]}"; fi
     if [[ " ${tags[*]} " != *" $TUN_PROFILE "* ]]; then
-        echo "[FATAL] XRAY_TUN_PROFILE '$TUN_PROFILE' does not match an imported profile tag." >&2
-        echo "[INFO] Available tags: ${tags[*]}" >&2
+        echo "[FATAL] XRAY_TUN_PROFILE '$TUN_PROFILE' does not match an active profile." >&2
+        echo "[INFO] Active profile tags: ${tags[*]}" >&2
         exit 1
     fi
     tun_inbound="$(jq -n '
@@ -224,4 +291,4 @@ tmp_file="$CONFIG_FILE.tmp.$$"
 printf '%s\n' "$config" | jq . > "$tmp_file"
 chmod 0600 "$tmp_file"
 mv "$tmp_file" "$CONFIG_FILE"
-echo "[xray] Wrote $CONFIG_FILE with ${#profiles[@]} SOCKS5 profile(s)."
+echo "[xray] Wrote $CONFIG_FILE with ${#profiles[@]} active profile(s), network mode=$NETWORK_MODE."
