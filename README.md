@@ -13,7 +13,7 @@ Run official [Cloudflare WARP](https://1.1.1.1/) client in Docker.
 
 - **MASQUE by default**: the WARP tunnel protocol is set to [MASQUE](https://blog.cloudflare.com/zero-trust-warp-with-a-masque/) at container startup, which is less likely to be blocked by firewalls than the traditional WireGuard protocol.
 - **GOST v3**: the bundled [GOST](https://github.com/go-gost/gost) is upgraded from v2 (which is no longer maintained) to v3, enabling new features such as the [ICMP tunnel](https://gost.run/en/tutorials/icmp/) for proxying ICMP-like traffic.
-- **Smaller image**: the image is based on `debian:trixie-slim` (Debian 13, Cloudflare officially supports Debian) and the WARP GUI packages that are not needed in a headless container are stripped out, reducing the image size from ~900MB to ~420MB.
+- **Headless runtime**: the image is based on `debian:trixie-slim` (Debian 13, supported by Cloudflare) and installs Cloudflare's `cloudflare-mesh` package without the GUI or GUI dependencies, replacing the previous dpkg metadata editing workaround.
 
 ## Usage
 
@@ -22,8 +22,11 @@ Run official [Cloudflare WARP](https://1.1.1.1/) client in Docker.
 The `GOST_VERSION` and the WARP client version (always the latest from Cloudflare's apt repository) are selected at build time:
 
 ```bash
-docker build --build-arg GOST_VERSION=3.2.6 -t warp-docker:latest .
+docker build --build-arg GOST_VERSION=3.3.3 -t warp-docker:latest .
 ```
+
+> [!IMPORTANT]
+> The main image now uses Cloudflare's headless `cloudflare-mesh` package (available from version 2026.9). Cloudflare does not guarantee registration/client state survives switching between `cloudflare-warp` and `cloudflare-mesh`. Back up `./data` before the first upgrade and verify registration/connectivity before removing the backup.
 
 ### Start the container
 
@@ -41,7 +44,7 @@ services:
     build:
       context: .
       args:
-        GOST_VERSION: 3.2.6
+        GOST_VERSION: 3.3.3
     image: warp-docker:latest
     container_name: warp
     restart: always
@@ -134,13 +137,13 @@ This repository also ships **two separate, optional modes** that replace the off
 Both are driven by the same `.env` file — no need to edit the compose file:
 
 ```bash
-cp env.example .env          # adjust SINGBOX_PORTS / XRAY_PORTS, ...
+cp .env.example .env          # adjust SINGBOX_PORTS / XRAY_PORTS, ...
 docker compose -f docker-compose.singbox.yml up -d --build   # or: -f docker-compose.xray.yml
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
 ```
 
-`SINGBOX_PORTS` / `XRAY_PORTS` is the single knob per mode controlling the exits: `1080-1081` runs 2 tunnels, `1080-1082` runs 3, etc. Both modes also accept `WARP_PROXY=socks5://[user:pass@]host:port` to chain the WireGuard tunnels through an upstream SOCKS5 proxy (`WireGuard -> SOCKS5 -> Cloudflare`) — supported by sing-box (endpoint `detour`) and xray (`proxySettings`), **not** by the official client. See [env.example](env.example), [docs/singbox-multi-ip.md](docs/singbox-multi-ip.md) and [docs/xray-multi-ip.md](docs/xray-multi-ip.md) for every option and caveats.
+`SINGBOX_PORTS` / `XRAY_PORTS` is the single knob per mode controlling the exits: `1080-1081` runs 2 tunnels, `1080-1082` runs 3, etc. Both modes also accept `WARP_PROXY=socks5://[user:pass@]host:port` to chain the WireGuard tunnels through an upstream SOCKS5 proxy (`WireGuard -> SOCKS5 -> Cloudflare`) — supported by sing-box (endpoint `detour`) and xray (`proxySettings`), **not** by the official client. See [.env.example](.env.example), [docs/singbox-multi-ip.md](docs/singbox-multi-ip.md) and [docs/xray-multi-ip.md](docs/xray-multi-ip.md) for every option and caveats.
 
 > [!WARNING]
 > Both multi-IP modes are **experimental**: Cloudflare restricts API-registered WireGuard devices, so sessions can degrade or drop within minutes. The official-client mode (main `docker-compose.yml`) is the reliable path for production traffic.
@@ -159,7 +162,7 @@ You can use Github Actions to build the image and push it to your own registry.
    4. secret `DOCKER_PASSWORD`: your registry token
 3. Manually trigger the workflow `Build and push image` in the Actions tab.
 
-The workflow resolves the latest stable GOST v3 release automatically; you can also specify the GOST version by giving input to the workflow. The WARP client version is always the latest available in Cloudflare's apt repository.
+The workflow resolves the latest stable GOST v3 release automatically; you can also specify the GOST version by giving input to the workflow. The headless `cloudflare-mesh` package version is always the latest available in Cloudflare's apt repository.
 
 ## Common problems
 
