@@ -1,7 +1,7 @@
 # xray multi-IP mode: one container, N SOCKS5 ports, each backed by its
 # own WARP registration (independent egress IP).
 #
-#   cp env.example .env        # adjust XRAY_PORTS etc. (see env.example)
+#   cp .env.example .env        # adjust XRAY_PORTS etc. (see env.example)
 #   docker compose -f docker-compose.xray.yml up -d --build
 #
 # Check each exit:
@@ -12,7 +12,7 @@
 # automatically). The port range XRAY_PORTS is the single knob: the
 # container runs in host network mode, so its SOCKS5 listeners bind the
 # given ports directly on the host (no port mapping), and it derives the
-# tunnel count from the range. See env.example for every option.
+# tunnel count from the range. See .env.example for every option.
 #
 # Note: unlike the main docker-compose.yml, no NET_ADMIN / TUN / sysctls /
 # device_cgroup_rules are required (xray runs WireGuard in userspace via
