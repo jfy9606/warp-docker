@@ -32,8 +32,7 @@ services:
     environment:
       WARP_MODE: proxy
       WARP_SLEEP: 2
-      WARP_PROXY_PORT: 40000
-      SOCKS_PORT: 1080
+        SOCKS_PORT: 1080
       GOST_ARGS: ""
     volumes:
       - ./data/warp-1:/var/lib/cloudflare-warp
@@ -46,7 +45,6 @@ services:
     environment:
       WARP_MODE: proxy
       WARP_SLEEP: 2
-      WARP_PROXY_PORT: 40001
       SOCKS_PORT: 1081
       GOST_ARGS: ""
     volumes:
