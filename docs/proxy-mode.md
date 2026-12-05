@@ -1,62 +1,45 @@
-# Use the proxy mode of WARP
+# SOCKS5 proxy using the official Cloudflare WARP client
 
-> [!NOTE]
-> This article is based on the current WARP documentation, and the WARP commands may be changed by Cloudflare in the future. If you encounter any issues during following the instructions, please open an issue.
+The Linux WARP client documentation supports full WARP mode and MASQUE, but Cloudflare documents its built-in **Local Proxy** as a desktop-client feature. This repository therefore does not run `warp-cli mode proxy` inside Linux containers.
 
-> [!WARNING]
-> UDP support is not available in the proxy mode of WARP.
+Instead, it runs the official headless client in **full WARP mode inside the container's own network namespace**, then exposes a GOST SOCKS5/HTTP listener. Applications that connect to that listener have their outbound connections routed through the container's WARP tunnel. The host's default route is not changed.
 
-Use `docker exec -it warp bash` to get into the container and run the following commands:
+## Start
 
-```bash
-warp-cli mode proxy
-warp-cli proxy port 40000
-```
+~~~bash
+docker compose up -d --build
+docker logs -f warp
+~~~
 
-Create a new healthcheck script `new-healthcheck.sh` with content:
+Test the proxy from the Docker host:
 
-```bash
-#!/bin/bash
+~~~bash
+curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
+~~~
 
-curl -fsS --socks5-hostname 127.0.0.1:1080 "https://cloudflare.com/cdn-cgi/trace" | grep -qE "warp=(plus|on)" || exit 1
-exit 0
-```
+The response should contain `warp=on` or `warp=plus`.
 
-Update the `docker-compose.yml` file:
-1. set env `GOST_ARGS` to `-L :1080 -F=127.0.0.1:40000`
-2. mount new healthcheck to `/healthcheck/connected-to-warp.sh`:
+## Bind address and exposure
 
-For example, the default `docker-compose.yml` file will be changed to:
+For safety, the default Compose mapping binds the unauthenticated proxy to `127.0.0.1:1080` on the host. To expose it to another machine, change the host-side bind address in `docker-compose.yml`, restrict access with firewall rules, and configure a GOST authentication method. Do not expose an unauthenticated proxy to the public Internet.
 
-```yaml
-version: "3"
+## Multiple independent official-client exits
 
-services:
-  warp:
-    image: caomingjun/warp
-    container_name: warp
-    restart: always
-    # add removed rule back (https://github.com/opencontainers/runc/pull/3468)
-    device_cgroup_rules:
-      - 'c 10:200 rwm'
-    ports:
-      - "1080:1080"
-    environment:
-      - WARP_SLEEP=2
-      - GOST_ARGS=-L :1080 -F=127.0.0.1:40000
-      # - WARP_LICENSE_KEY= # optional
-    cap_add:
-      # Docker already have them, these are for podman users
-      - MKNOD
-      - AUDIT_WRITE
-      # additional required cap for warp, both for podman and docker
-      - NET_ADMIN
-    sysctls:
-      - net.ipv6.conf.all.disable_ipv6=0
-      - net.ipv4.conf.all.src_valid_mark=1
-    volumes:
-      - ./data:/var/lib/cloudflare-warp
-      - ./new-healthcheck.sh:/healthcheck/connected-to-warp.sh
-```
+Each container has its own network namespace, registration state, MASQUE tunnel and GOST listener. The repository includes a two-instance example:
 
-After updating the `docker-compose.yml` file, run `docker-compose down && docker-compose up -d` to restart the container.
+~~~bash
+docker compose -f docker-compose.official-multi.yml up -d --build
+
+curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
+curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
+~~~
+
+Add another service with a unique data directory and SOCKS5 port to create another exit. Never mount the same `/var/lib/cloudflare-warp` directory into more than one container.
+
+## UDP
+
+The default GOST listener is intended for ordinary HTTP/SOCKS proxy traffic. Do not assume UDP relay is available from the default configuration: configure an appropriate GOST listener explicitly and test it end-to-end before relying on UDP applications.
+
+## Alternative native Xray mode
+
+When you need multiple independent WireGuard or MASQUE profiles in one process, use [Xray WARP profile mode](xray-warp-profiles.md). That mode imports WGCF/Usque profiles directly and can optionally add a TUN inbound.
