@@ -29,12 +29,14 @@ services:
     <<: *warp-common
     container_name: warp-1
     ports:
-      - "1080:1080"
+      - "127.0.0.1:1080:1080"
     environment:
       WARP_MODE: proxy
       WARP_SLEEP: 2
-        SOCKS_PORT: 1080
+      SOCKS_PORT: 1080
       GOST_ARGS: ""
+      WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
+      WARP_IP_ROTATE_INTERVAL: ${WARP_IP_ROTATE_INTERVAL:-}
     volumes:
       - ./data/warp-1:/var/lib/cloudflare-warp
 
@@ -42,11 +44,13 @@ services:
     <<: *warp-common
     container_name: warp-2
     ports:
-      - "1081:1081"
+      - "127.0.0.1:1081:1081"
     environment:
       WARP_MODE: proxy
       WARP_SLEEP: 2
       SOCKS_PORT: 1081
       GOST_ARGS: ""
+      WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
+      WARP_IP_ROTATE_INTERVAL: ${WARP_IP_ROTATE_INTERVAL:-}
     volumes:
       - ./data/warp-2:/var/lib/cloudflare-warp
