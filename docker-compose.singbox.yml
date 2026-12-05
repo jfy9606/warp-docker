@@ -1,7 +1,7 @@
 # sing-box multi-IP mode: one container, N SOCKS5 ports, each backed by its
 # own WARP registration (independent egress IP).
 #
-#   cp env.example .env        # adjust SINGBOX_PORTS etc. (see env.example)
+#   cp .env.example .env        # adjust SINGBOX_PORTS etc. (see env.example)
 #   docker compose -f docker-compose.singbox.yml up -d --build
 #
 # Check each exit:
@@ -12,7 +12,7 @@
 # automatically). The port range SINGBOX_PORTS is the single knob: the
 # container runs in host network mode, so its SOCKS5 listeners bind the
 # given ports directly on the host (no port mapping), and it derives the
-# tunnel count from the range. See env.example for every option.
+# tunnel count from the range. See .env.example for every option.
 #
 # Note: unlike the main docker-compose.yml, no NET_ADMIN / TUN / sysctls /
 # device_cgroup_rules are required (sing-box runs WireGuard in userspace).
@@ -23,7 +23,7 @@ services:
       context: .
       dockerfile: singbox/Dockerfile
       args:
-        SING_BOX_VERSION: ${SING_BOX_VERSION:-1.13.18}
+        SING_BOX_VERSION: ${SING_BOX_VERSION:-1.14.7}
     image: ${SINGBOX_IMAGE:-warp-singbox:latest}
     container_name: ${SINGBOX_CONTAINER_NAME:-warp-singbox}
     restart: ${SINGBOX_RESTART:-always}
