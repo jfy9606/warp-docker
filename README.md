@@ -4,7 +4,7 @@ Docker images and Compose deployments for Cloudflare WARP with two distinct oper
 
 ## Mode A: official Cloudflare client + GOST
 
-The default deployment uses Cloudflare's official headless client package (cloudflare-mesh), selects MASQUE and runs full WARP mode inside the container's own network namespace. GOST exposes a SOCKS5/HTTP proxy on port 1080; GOST's outbound connections use that isolated WARP route. The host's default route is not changed.
+The default deployment uses Cloudflare's official headless client package (cloudflare-mesh), selects MASQUE and runs full WARP mode inside the container's own network namespace. GOST exposes a SOCKS5/HTTP proxy on port 1080; GOST's outbound connections use that isolated WARP route. The host's default route is not changed. The published SOCKS5 port binds to 127.0.0.1 by default to avoid exposing an unauthenticated proxy to the LAN or Internet.
 
 ~~~bash
 docker compose up -d --build
@@ -23,7 +23,7 @@ curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-Add another service block with a unique host data directory, WARP local proxy port and SOCKS5 port to expand the set. Do not mount the same WARP state directory into more than one container.
+Add another service block with a unique host data directory and SOCKS5 port to expand the set. Do not mount the same WARP state directory into more than one container.
 
 The official-client state lives under ./data. Back it up before changing package flavor or replacing the registration.
 
