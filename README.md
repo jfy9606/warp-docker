@@ -44,7 +44,7 @@ docker compose -f docker-compose.xray.yml build
 docker compose -f docker-compose.xray.yml up -d
 ~~~
 
-The default MASQUE transport is HTTP/2 over TLS (ALPN h2). Xray's native MASQUE client uses the P-256 private key, edge public key and addresses supplied by Usque. WGCF's Curve25519 key is only for WireGuard.
+The default MASQUE transport is HTTP/3 over QUIC, using the endpoint and certificate-key pair returned by Usque. HTTP/2 is available as an explicit fallback when each profile also supplies the distinct `endpoint_h2_pub_key` for its H2 endpoint. Xray's native MASQUE client uses the P-256 private key, edge public key and addresses supplied by Usque. WGCF's Curve25519 key is only for WireGuard.
 
 ### Optional TUN routing
 
