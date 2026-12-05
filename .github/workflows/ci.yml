@@ -59,15 +59,20 @@ jobs:
           Endpoint = 162.159.192.1:2408
           PersistentKeepalive = 25
           EOF
-          cat > "$RUNNER_TEMP/xray-profiles/masque/test.json" <<'EOF'
-          {
-            "private_key": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgZnGWEp3aWUzdNHieUttkzC4EdsNiK9cTukNimpRXUo6hRANCAASKdkhCFIZBoOM7zTfJojclh2pQfozcjkncAjG2ZnW2FrNVrmQmTRdcLg+lKTkCI1iPzGOZERipgbE3QIvkGIIRA==",
-            "endpoint_h2_v4": "162.159.198.2",
-            "endpoint_pub_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEinZIQhSGQaDjO803yaI3JYdqQfoz\ncjkncAjG2ZnW2FrNVrmQmTRdcLg+lKTkCI1iPzGOZERipgbE3QIvkGIIRA==\n-----END PUBLIC KEY-----\n",
-            "ipv4": "172.16.0.3",
-            "ipv6": "2606:4700:110:8a36::3"
-          }
-          EOF
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openssl jq
+          openssl ecparam -name prime256v1 -genkey -noout -out "$RUNNER_TEMP/masque-key.pem"
+          MASQUE_PRIVATE_KEY="$(openssl pkcs8 -topk8 -nocrypt -in "$RUNNER_TEMP/masque-key.pem" -outform DER | base64 -w0)"
+          openssl pkey -in "$RUNNER_TEMP/masque-key.pem" -pubout -out "$RUNNER_TEMP/masque-public.pem"
+          MASQUE_PUBLIC_KEY="$(cat "$RUNNER_TEMP/masque-public.pem")"
+          jq -n \
+            --arg private_key "$MASQUE_PRIVATE_KEY" \
+            --arg endpoint_pub_key "$MASQUE_PUBLIC_KEY" \
+            --arg endpoint_h2_v4 "162.159.198.2" \
+            --arg ipv4 "172.16.0.3" \
+            --arg ipv6 "2606:4700:110:8a36::3" \
+            '{private_key:$private_key, endpoint_pub_key:$endpoint_pub_key, endpoint_h2_v4:$endpoint_h2_v4, ipv4:$ipv4, ipv6:$ipv6}' \
+            > "$RUNNER_TEMP/xray-profiles/masque/test.json"
           docker run --rm \
             -v "$RUNNER_TEMP/xray-profiles:/profiles" \
             --entrypoint /bin/bash warp-xray-test -lc '
