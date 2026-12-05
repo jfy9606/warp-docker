@@ -6,9 +6,9 @@
 # NET_ADMIN and no device_cgroup_rules. Trade-off: WireGuard protocol only
 # (no MASQUE), no Zero Trust. See docs/singbox-multi-ip.md.
 
-FROM alpine:3.20
+FROM alpine:3.25
 
-ARG SING_BOX_VERSION=1.13.18
+ARG SING_BOX_VERSION=1.14.7
 ARG TARGETARCH
 
 RUN set -eux; \
