@@ -57,7 +57,8 @@ The exact port assigned to a profile depends on all imported filenames, so check
 
 - WGCF output is a WireGuard INI profile. Xray imports the Interface private key and addresses plus the Peer public key, endpoint, allowed IPs and keepalive into its wireguard outbound.
 - Usque output includes a P-256 ECDSA private key, Cloudflare edge public key, and assigned IPv4/IPv6 addresses. Xray imports these into streamSettings.method=masque and masqueSettings.warp.
-- The default MASQUE mode is HTTP/2 (XRAY_MASQUE_ALPN=h2) via endpoint_h2_v4 or 162.159.198.2:443. HTTP/3 requires a matching edge certificate public key for the selected endpoint.
+- The default MASQUE mode is HTTP/3 (XRAY_MASQUE_ALPN=h3) via Usque's endpoint_v4 and endpoint_pub_key values.
+- To use HTTP/2, set XRAY_MASQUE_ALPN=h2 and add endpoint_h2_pub_key to the JSON. Obtain the H2 edge certificate public key for the configured endpoint, then store the PEM value as endpoint_h2_pub_key. Do not copy endpoint_pub_key unless it has been verified to match the H2 endpoint.
 - WGCF's WireGuard private key cannot be used for MASQUE. Usque's P-256 key cannot be used for WireGuard.
 
 ## File security
