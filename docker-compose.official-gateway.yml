@@ -1,7 +1,5 @@
-# Single official Cloudflare WARP client as a routed LAN gateway.
-# Create the external macvlan network before starting this Compose project.
-# Optional GOST SOCKS5 is disabled by default; set WARP_GATEWAY_GOST_ENABLE=1
-# to expose it on 0.0.0.0:WARP_GATEWAY_SOCKS_PORT at the macvlan address.
+# Single official Cloudflare WARP client as a routed dual-stack LAN gateway.
+# Create the external dual-stack macvlan network before starting this project.
 
 services:
   warp-gateway:
@@ -20,7 +18,7 @@ services:
       WARP_ENABLE_NAT: "1"
       WARP_LAN_INTERFACE: eth0
       GOST_ENABLE: ${WARP_GATEWAY_GOST_ENABLE:-0}
-      GOST_LISTEN_ADDR: 0.0.0.0
+      GOST_LISTEN_ADDR: ${GOST_LISTEN_ADDR:-}
       SOCKS_PORT: ${WARP_GATEWAY_SOCKS_PORT:-1080}
       GOST_ARGS: ${GOST_ARGS:-}
       WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
@@ -32,6 +30,8 @@ services:
     sysctls:
       net.ipv4.ip_forward: "1"
       net.ipv4.conf.all.src_valid_mark: "1"
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv6.conf.default.disable_ipv6: "0"
       net.ipv6.conf.all.forwarding: "1"
       net.ipv6.conf.all.accept_ra: "2"
     volumes:
@@ -39,6 +39,7 @@ services:
     networks:
       warp-lan:
         ipv4_address: ${WARP_GATEWAY_IPV4:-192.168.1.250}
+        ipv6_address: ${WARP_GATEWAY_IPV6:-fd42:4242:2189:ac::250}
 
 networks:
   warp-lan:
