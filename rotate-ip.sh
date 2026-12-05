@@ -62,10 +62,7 @@ fi
 # Reapply the selected client mode and local-proxy listener after re-registration.
 warp-cli --accept-tos tunnel protocol set MASQUE \
     || { echo "[IP Rotation] [FATAL] Failed to set MASQUE."; exit 1; }
-warp-cli --accept-tos mode "${WARP_MODE:-proxy}"
-if [[ "${WARP_MODE:-proxy}" == "proxy" ]]; then
-    warp-cli --accept-tos proxy port "${WARP_PROXY_PORT:-40000}"
-fi
+warp-cli --accept-tos mode warp
 
 # reconnect (retry once to survive transient failures)
 if ! warp-cli --accept-tos connect; then
