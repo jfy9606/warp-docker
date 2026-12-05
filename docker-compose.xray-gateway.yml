@@ -1,0 +1,45 @@
+# Single WGCF/Usque profile as an L3 gateway.
+# Create the external macvlan network before starting this Compose project.
+# The renderer loads only XRAY_TUN_PROFILE and enables the Xray TUN inbound.
+
+services:
+  xray-gateway:
+    build:
+      context: .
+      dockerfile: xray/Dockerfile
+      args:
+        XRAY_VERSION: ${XRAY_VERSION:-26.11.9}
+        WGCF_VERSION: ${WGCF_VERSION:-2.3.1}
+        USQUE_VERSION: ${USQUE_VERSION:-4.2.1}
+    image: ${XRAY_IMAGE:-warp-xray:latest}
+    container_name: warp-xray-gateway
+    restart: ${XRAY_RESTART:-always}
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv4.conf.all.rp_filter: "0"
+      net.ipv6.conf.all.forwarding: "1"
+      net.ipv6.conf.all.accept_ra: "2"
+    environment:
+      XRAY_PROFILE_DIR: /profiles
+      XRAY_CONFIG_FILE: /etc/xray/config.json
+      XRAY_NETWORK_MODE: gateway
+      XRAY_TUN_ENABLED: "1"
+      XRAY_TUN_PROFILE: ${XRAY_TUN_PROFILE:-}
+      XRAY_SOCKS_ENABLE: ${XRAY_GATEWAY_SOCKS_ENABLE:-0}
+      XRAY_SOCKS_BASE_PORT: ${XRAY_SOCKS_BASE_PORT:-1080}
+      XRAY_SOCKS_LISTEN: ${XRAY_SOCKS_LISTEN:-0.0.0.0}
+      XRAY_MASQUE_ALPN: ${XRAY_MASQUE_ALPN:-h3}
+    volumes:
+      - ${XRAY_PROFILE_DIR:-./profiles-xray}:/profiles
+    networks:
+      warp-lan:
+        ipv4_address: ${XRAY_GATEWAY_IPV4:-192.168.1.251}
+
+networks:
+  warp-lan:
+    external: true
+    name: ${WARP_MACVLAN_NETWORK:-warp-macvlan}
