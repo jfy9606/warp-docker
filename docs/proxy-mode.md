@@ -17,7 +17,7 @@ Verify the egress:
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-The host-side published port binds to `0.0.0.0:1080` by default. GOST listens on all container interfaces. The proxy is unauthenticated unless you configure GOST authentication; restrict access with firewall rules and do not expose it to the public Internet.
+The host-side published port binds to `0.0.0.0:1080` by default. With Docker IPv6 enabled, this publishes the port to IPv4 and IPv6 host addresses. GOST uses the wildcard listener `socks5://:1080`, which listens on both families. Test from the host over IPv6 with `curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace`. The proxy is unauthenticated unless you configure GOST authentication; restrict access with firewall rules and do not expose it to the public Internet. See [Docker IPv6 setup](docker-ipv6.md).
 
 The Linux Cloudflare client runs full WARP mode inside the container's own network namespace. GOST provides the client-facing SOCKS5 endpoint; this is not Cloudflare's desktop-only Local Proxy feature and does not run `warp-cli mode proxy`.
 
@@ -30,9 +30,9 @@ docker compose -f docker-compose.official-gateway.yml up -d --build
 docker logs -f warp-gateway
 ~~~
 
-Before starting it, create an external macvlan network and reserve the gateway's IPv4 address. Follow [gateway-macvlan.md](gateway-macvlan.md) for the complete setup. The container enables forwarding and installs nftables forwarding/MASQUERADE rules from its LAN interface to `CloudflareWARP`.
+Before starting it, create an external macvlan network and reserve the gateway's IPv4 address. Follow [gateway-macvlan.md](gateway-macvlan.md) for the complete setup. The container enables IPv4/IPv6 forwarding and installs a dual-stack nftables `inet` NAT/MASQUERADE path from its LAN interface to `CloudflareWARP`. The external macvlan network must have both address families configured.
 
-GOST is disabled by default in gateway mode. To add a SOCKS5 endpoint on the same macvlan address, set `WARP_GATEWAY_GOST_ENABLE=1` and optionally `WARP_GATEWAY_SOCKS_PORT=1080` in `.env`. The listener binds to `0.0.0.0` inside the container.
+GOST is disabled by default in gateway mode. To add a SOCKS5 endpoint on the same macvlan address, set `WARP_GATEWAY_GOST_ENABLE=1` and optionally `WARP_GATEWAY_SOCKS_PORT=1080` in `.env`. The listener uses a dual-stack wildcard address inside the container.
 
 ## Multiple independent official-client SOCKS5 exits
 
