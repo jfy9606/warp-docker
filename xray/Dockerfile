@@ -7,8 +7,9 @@
 # noKernelTun). Trade-off: WireGuard protocol only (no MASQUE), no Zero
 # Trust. See docs/xray-multi-ip.md.
 
-FROM alpine:3.20
+FROM alpine:3.25
 
+# Keep 26.3.27 pinned: newer WireGuard code bypasses the injected dialer used by WARP_PROXY.
 ARG XRAY_VERSION=26.3.27
 ARG TARGETARCH
 
