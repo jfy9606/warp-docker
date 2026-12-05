@@ -27,9 +27,7 @@ services:
       - GOST_ARGS=${GOST_ARGS:-}
       - WARP_LICENSE_KEY=${WARP_LICENSE_KEY:-}
       - WARP_IP_ROTATE_INTERVAL=${WARP_IP_ROTATE_INTERVAL:-}
-      # - WARP_LICENSE_KEY= # optional
-      # - WARP_ENABLE_NAT=1 # enable nat
-      # - WARP_IP_ROTATE_INTERVAL=6h # rotate the WARP IP periodically (GNU sleep duration, e.g. 3600, 30m, 6h)
+      - WARP_ENABLE_NAT=${WARP_ENABLE_NAT:-}
       #
       # Official WARP uses full-device mode inside this container network namespace.
       # GOST exposes a SOCKS5/HTTP proxy; only proxy-generated traffic uses WARP.
