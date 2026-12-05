@@ -41,7 +41,8 @@ fi
 
 # MASQUE is Cloudflare's default protocol and avoids relying on UDP-only WARP
 # connectivity when the host network restricts UDP.
-warp-cli --accept-tos tunnel protocol set MASQUE
+warp-cli --accept-tos tunnel protocol set MASQUE \
+    || echo "[WARN] Cloudflare policy prevented changing the tunnel protocol; keeping the enforced protocol."
 
 # Linux CLI supports full WARP mode. Local Proxy mode is desktop-only in
 # Cloudflare's current documentation, so GOST provides the proxy endpoint
