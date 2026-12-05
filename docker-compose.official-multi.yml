@@ -1,5 +1,6 @@
-# Multiple independent official Cloudflare Local Proxy registrations.
-# Each service has its own WARP state, MASQUE session, GOST listener and SOCKS5 port.
+# Multiple independent official Cloudflare WARP egress proxies.
+# Each service has its own isolated network namespace, WARP state, MASQUE session,
+# GOST listener and SOCKS5 port.
 # Add another service block to scale beyond these two instances.
 
 x-warp-common: &warp-common
