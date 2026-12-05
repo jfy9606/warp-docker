@@ -49,7 +49,7 @@ ini_values() {
     local file="$1" wanted_section="$2" wanted_key="$3"
     awk -F= -v wanted_section="$wanted_section" -v wanted_key="$wanted_key" '
       function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-      /^\[[^]]+\]/ { section=$0; gsub(/[\[\]]/, "", section); section=trim(section); next }
+      /^\[[^]]+\]/ { section=substr($0, 2, length($0)-2); section=trim(section); next }
       {
         line=$0
         sub(/[;#].*$/, "", line)
