@@ -1,6 +1,5 @@
 # One Xray process, one independent SOCKS5 listener per imported WGCF/Usque profile.
-# Host networking allows a large configurable contiguous port range without
-# Docker port mappings; every SOCKS inbound binds to 0.0.0.0 by default.
+# Host networking uses the host network stack; :: binds both IPv6 and IPv4 in Xray.
 
 services:
   xray:
@@ -21,7 +20,7 @@ services:
       XRAY_NETWORK_MODE: socks5
       XRAY_SOCKS_ENABLE: ${XRAY_SOCKS_ENABLE:-1}
       XRAY_SOCKS_BASE_PORT: ${XRAY_SOCKS_BASE_PORT:-1080}
-      XRAY_SOCKS_LISTEN: ${XRAY_SOCKS_LISTEN:-0.0.0.0}
+      XRAY_SOCKS_LISTEN: ${XRAY_SOCKS_LISTEN:-::}
       XRAY_MASQUE_ALPN: ${XRAY_MASQUE_ALPN:-h3}
       XRAY_TUN_ENABLED: ${XRAY_TUN_ENABLED:-0}
       XRAY_TUN_PROFILE: ${XRAY_TUN_PROFILE:-}
