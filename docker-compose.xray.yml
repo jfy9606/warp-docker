@@ -1,46 +1,24 @@
-# xray multi-IP mode: one container, N SOCKS5 ports, each backed by its
-# own WARP registration (independent egress IP).
-#
-#   cp .env.example .env        # adjust XRAY_PORTS etc. (see .env.example)
-#   docker compose -f docker-compose.xray.yml up -d --build
-#
-# Check each exit:
-#   curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
-#   curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
-#
-# All parameters come from .env (docker compose interpolates it
-# automatically). The port range XRAY_PORTS is the single knob: the
-# container runs in host network mode, so its SOCKS5 listeners bind the
-# given ports directly on the host (no port mapping), and it derives the
-# tunnel count from the range. See .env.example for every option.
-#
-# Note: unlike the main docker-compose.yml, no NET_ADMIN / TUN / sysctls /
-# device_cgroup_rules are required (xray runs WireGuard in userspace via
-# gVisor with noKernelTun).
-
 services:
   xray:
     build:
       context: .
       dockerfile: xray/Dockerfile
       args:
-        XRAY_VERSION: ${XRAY_VERSION:-26.3.27}
+        XRAY_VERSION: ${XRAY_VERSION:-26.11.9}
+        WGCF_VERSION: ${WGCF_VERSION:-2.3.1}
+        USQUE_VERSION: ${USQUE_VERSION:-4.2.1}
     image: ${XRAY_IMAGE:-warp-xray:latest}
     container_name: ${XRAY_CONTAINER_NAME:-warp-xray}
     restart: ${XRAY_RESTART:-always}
-    # host network mode: SOCKS5 listeners bind directly to the host, so
-    # XRAY_PORTS must be free on the host and no port mapping is needed
+    # Host mode exposes each generated SOCKS5 listener directly on the host.
     network_mode: host
     environment:
-      - XRAY_PORTS=${XRAY_PORTS:-1080-1081}
-      - WARP_SLEEP=${WARP_SLEEP:-2}
-      # chain the WARP tunnels through an upstream SOCKS5 proxy
-      # (WireGuard -> SOCKS5 -> Cloudflare); see docs/xray-multi-ip.md
-      - WARP_PROXY=${WARP_PROXY:-}
-      # optional; WARP+ accounts allow max 5 devices
-      - WARP_LICENSE_KEY=${WARP_LICENSE_KEY:-}
-      # re-register all tunnels + restart xray; GNU sleep duration (e.g. 6h)
-      - WARP_IP_ROTATE_INTERVAL=${WARP_IP_ROTATE_INTERVAL:-}
+      XRAY_PROFILE_DIR: /profiles
+      XRAY_CONFIG_FILE: /etc/xray/config.json
+      XRAY_SOCKS_BASE_PORT: ${XRAY_SOCKS_BASE_PORT:-1080}
+      XRAY_SOCKS_LISTEN: ${XRAY_SOCKS_LISTEN:-127.0.0.1}
+      XRAY_MASQUE_ALPN: ${XRAY_MASQUE_ALPN:-h2}
+      XRAY_TUN_ENABLED: ${XRAY_TUN_ENABLED:-0}
+      XRAY_TUN_PROFILE: ${XRAY_TUN_PROFILE:-}
     volumes:
-      # persistence: tunnel identities (and their IPs) survive restarts
-      - ${XRAY_DATA_DIR:-./data-xray}:/var/lib/xray-warp
+      - ${XRAY_PROFILE_DIR:-./profiles-xray}:/profiles
