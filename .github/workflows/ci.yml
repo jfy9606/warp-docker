@@ -85,6 +85,9 @@ jobs:
               jq -e "[.inbounds[] | select(.protocol == \"socks\")] | length == 2" /etc/xray/config.json
               jq -e "[.inbounds[] | select(.protocol == \"socks\") | .port] | sort == [1080,1081]" /etc/xray/config.json
               jq -e "[.outbounds[].protocol] | sort == [\"freedom\",\"masque\",\"wireguard\"]" /etc/xray/config.json
+              jq -e '[.outbounds[] | select(.protocol == "wireguard") | .settings.address[]] | any(contains(":"))' /etc/xray/config.json
+              jq -e '[.outbounds[] | select(.protocol == "wireguard") | .settings.peers[].allowedIPs[]] | any(. == "::/0")' /etc/xray/config.json
+              jq -e '[.outbounds[] | select(.protocol == "masque") | .streamSettings.masqueSettings.warp.address[]] | any(contains(":"))' /etc/xray/config.json
               jq -e ".routing.rules | length == 2" /etc/xray/config.json
               XRAY_MASQUE_ALPN=h2 /usr/local/bin/render-config.sh
               xray run -test -c /etc/xray/config.json
@@ -92,7 +95,7 @@ jobs:
               XRAY_TUN_ENABLED=1 XRAY_TUN_PROFILE=masque-test /usr/local/bin/render-config.sh
               xray run -test -c /etc/xray/config.json
               jq -e "[.inbounds[] | select(.protocol == \"tun\")] | length == 1" /etc/xray/config.json
-              jq -e "[.inbounds[] | select(.protocol == \"socks\") | .listen] | all(. == \"0.0.0.0\")" /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\") | .listen] | all(. == \"::\")" /etc/xray/config.json
               XRAY_NETWORK_MODE=gateway XRAY_TUN_PROFILE=masque-test /usr/local/bin/render-config.sh
               xray run -test -c /etc/xray/config.json
               jq -e "[.inbounds[] | select(.protocol == \"tun\")] | length == 1" /etc/xray/config.json
