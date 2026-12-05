@@ -1,0 +1,54 @@
+# Multiple independent official Cloudflare Local Proxy registrations.
+# Each service has its own WARP state, MASQUE session, GOST listener and SOCKS5 port.
+# Add another service block to scale beyond these two instances.
+
+x-warp-common: &warp-common
+  build:
+    context: .
+    args:
+      GOST_VERSION: 3.3.3
+  image: warp-docker:latest
+  restart: always
+  device_cgroup_rules:
+    - 'c 10:200 rwm'
+  cap_add:
+    - MKNOD
+    - AUDIT_WRITE
+    - NET_ADMIN
+  sysctls:
+    - net.ipv6.conf.all.disable_ipv6=0
+    - net.ipv4.conf.all.src_valid_mark=1
+  environment:
+    WARP_MODE: proxy
+    WARP_SLEEP: 2
+    GOST_ARGS: ""
+  command: []
+
+services:
+  warp-1:
+    <<: *warp-common
+    container_name: warp-1
+    ports:
+      - "1080:1080"
+    environment:
+      WARP_MODE: proxy
+      WARP_SLEEP: 2
+      WARP_PROXY_PORT: 40000
+      SOCKS_PORT: 1080
+      GOST_ARGS: ""
+    volumes:
+      - ./data/warp-1:/var/lib/cloudflare-warp
+
+  warp-2:
+    <<: *warp-common
+    container_name: warp-2
+    ports:
+      - "1081:1081"
+    environment:
+      WARP_MODE: proxy
+      WARP_SLEEP: 2
+      WARP_PROXY_PORT: 40001
+      SOCKS_PORT: 1081
+      GOST_ARGS: ""
+    volumes:
+      - ./data/warp-2:/var/lib/cloudflare-warp
