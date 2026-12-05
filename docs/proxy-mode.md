@@ -17,7 +17,7 @@ Verify the egress:
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-The host-side published port binds to `0.0.0.0:1080` by default. With Docker IPv6 enabled, this publishes the port to IPv4 and IPv6 host addresses. GOST uses the wildcard listener `socks5://:1080`, which listens on both families. Test from the host over IPv6 with `curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace`. The proxy is unauthenticated unless you configure GOST authentication; restrict access with firewall rules and do not expose it to the public Internet. See [Docker IPv6 setup](docker-ipv6.md).
+The Compose port mapping omits the host bind address. Docker therefore publishes it on all host IPv4 and IPv6 addresses when Docker IPv6 is enabled. GOST uses the wildcard listener `socks5://:1080`, which listens on both families. Test from the host over IPv6 with `curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace`. The proxy is unauthenticated unless you configure GOST authentication; restrict access with firewall rules and do not expose it to the public Internet. See [Docker IPv6 setup](docker-ipv6.md).
 
 The Linux Cloudflare client runs full WARP mode inside the container's own network namespace. GOST provides the client-facing SOCKS5 endpoint; this is not Cloudflare's desktop-only Local Proxy feature and does not run `warp-cli mode proxy`.
 
