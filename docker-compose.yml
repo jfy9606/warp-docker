@@ -19,12 +19,14 @@ services:
     device_cgroup_rules:
       - 'c 10:200 rwm'
     ports:
-      - "${SOCKS_PORT:-1080}:${SOCKS_PORT:-1080}"
+      - "127.0.0.1:${SOCKS_PORT:-1080}:${SOCKS_PORT:-1080}"
     environment:
       - WARP_SLEEP=2
       - WARP_MODE=${WARP_MODE:-proxy}
       - SOCKS_PORT=${SOCKS_PORT:-1080}
       - GOST_ARGS=${GOST_ARGS:-}
+      - WARP_LICENSE_KEY=${WARP_LICENSE_KEY:-}
+      - WARP_IP_ROTATE_INTERVAL=${WARP_IP_ROTATE_INTERVAL:-}
       # - WARP_LICENSE_KEY= # optional
       # - WARP_ENABLE_NAT=1 # enable nat
       # - WARP_IP_ROTATE_INTERVAL=6h # rotate the WARP IP periodically (GNU sleep duration, e.g. 3600, 30m, 6h)
