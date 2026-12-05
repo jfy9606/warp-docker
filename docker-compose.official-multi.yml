@@ -1,7 +1,6 @@
 # Multiple independent official Cloudflare WARP egress proxies.
-# Each service has its own isolated network namespace, WARP state, MASQUE session,
-# GOST listener and SOCKS5 port.
-# Add another service block to scale beyond these two instances.
+# Each service has its own network namespace, registration state, MASQUE tunnel,
+# GOST listener and SOCKS5 host port. Add more services to scale beyond two.
 
 x-warp-common: &warp-common
   build:
@@ -20,8 +19,10 @@ x-warp-common: &warp-common
     - net.ipv6.conf.all.disable_ipv6=0
     - net.ipv4.conf.all.src_valid_mark=1
   environment:
-    WARP_MODE: proxy
+    WARP_MODE: socks5
     WARP_SLEEP: 2
+    GOST_ENABLE: "1"
+    GOST_LISTEN_ADDR: 0.0.0.0
     GOST_ARGS: ""
 
 services:
@@ -29,11 +30,13 @@ services:
     <<: *warp-common
     container_name: warp-1
     ports:
-      - "127.0.0.1:1080:1080"
+      - "0.0.0.0:1080:1080"
     environment:
-      WARP_MODE: proxy
+      WARP_MODE: socks5
       WARP_SLEEP: 2
       SOCKS_PORT: 1080
+      GOST_ENABLE: "1"
+      GOST_LISTEN_ADDR: 0.0.0.0
       GOST_ARGS: ""
       WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
       WARP_IP_ROTATE_INTERVAL: ${WARP_IP_ROTATE_INTERVAL:-}
@@ -44,11 +47,13 @@ services:
     <<: *warp-common
     container_name: warp-2
     ports:
-      - "127.0.0.1:1081:1081"
+      - "0.0.0.0:1081:1081"
     environment:
-      WARP_MODE: proxy
+      WARP_MODE: socks5
       WARP_SLEEP: 2
       SOCKS_PORT: 1081
+      GOST_ENABLE: "1"
+      GOST_LISTEN_ADDR: 0.0.0.0
       GOST_ARGS: ""
       WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
       WARP_IP_ROTATE_INTERVAL: ${WARP_IP_ROTATE_INTERVAL:-}
