@@ -1,45 +1,53 @@
-# SOCKS5 proxy using the official Cloudflare WARP client
+# Official Cloudflare WARP client
 
-The Linux WARP client documentation supports full WARP mode and MASQUE, but Cloudflare documents its built-in **Local Proxy** as a desktop-client feature. This repository therefore does not run `warp-cli mode proxy` inside Linux containers.
+The official-client provider supports two network-delivery styles: a GOST SOCKS5 endpoint, or one WARP client acting as an L3 gateway on a macvlan address.
 
-Instead, it runs the official headless client in **full WARP mode inside the container's own network namespace**, then exposes a GOST SOCKS5/HTTP listener. Applications that connect to that listener have their outbound connections routed through the container's WARP tunnel. The host's default route is not changed.
+## One official client with SOCKS5
 
-## Start
+Start the default deployment:
 
 ~~~bash
 docker compose up -d --build
 docker logs -f warp
 ~~~
 
-Test the proxy from the Docker host:
+Verify the egress:
 
 ~~~bash
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-The response should contain `warp=on` or `warp=plus`.
+The host-side published port binds to `0.0.0.0:1080` by default. GOST listens on all container interfaces. The proxy is unauthenticated unless you configure GOST authentication; restrict access with firewall rules and do not expose it to the public Internet.
 
-## Bind address and exposure
+The Linux Cloudflare client runs full WARP mode inside the container's own network namespace. GOST provides the client-facing SOCKS5 endpoint; this is not Cloudflare's desktop-only Local Proxy feature and does not run `warp-cli mode proxy`.
 
-For safety, the default Compose mapping binds the unauthenticated proxy to `127.0.0.1:1080` on the host. To expose it to another machine, change the host-side bind address in `docker-compose.yml`, restrict access with firewall rules, and configure a GOST authentication method. Do not expose an unauthenticated proxy to the public Internet.
+## One official client as a macvlan gateway
 
-## Multiple independent official-client exits
+Use the standalone gateway deployment:
 
-Each container has its own network namespace, registration state, MASQUE tunnel and GOST listener. The repository includes a two-instance example:
+~~~bash
+docker compose -f docker-compose.official-gateway.yml up -d --build
+docker logs -f warp-gateway
+~~~
+
+Before starting it, create an external macvlan network and reserve the gateway's IPv4 address. Follow [gateway-macvlan.md](gateway-macvlan.md) for the complete setup. The container enables forwarding and installs nftables forwarding/MASQUERADE rules from its LAN interface to `CloudflareWARP`.
+
+GOST is disabled by default in gateway mode. To add a SOCKS5 endpoint on the same macvlan address, set `WARP_GATEWAY_GOST_ENABLE=1` and optionally `WARP_GATEWAY_SOCKS_PORT=1080` in `.env`. The listener binds to `0.0.0.0` inside the container.
+
+## Multiple independent official-client SOCKS5 exits
 
 ~~~bash
 docker compose -f docker-compose.official-multi.yml up -d --build
-
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-Add another service with a unique data directory and SOCKS5 port to create another exit. Never mount the same `/var/lib/cloudflare-warp` directory into more than one container.
+Each service has an independent network namespace, Cloudflare registration, tunnel state and GOST listener. The sample maps ports 1080 and 1081 on `0.0.0.0`. Add more service blocks to scale. Each service must have a unique persistent data directory; never share one `/var/lib/cloudflare-warp` between clients.
 
 ## UDP
 
-The default GOST listener is intended for ordinary HTTP/SOCKS proxy traffic. Do not assume UDP relay is available from the default configuration: configure an appropriate GOST listener explicitly and test it end-to-end before relying on UDP applications.
+The default GOST listener is SOCKS5. Configure an explicit GOST listener/UDP relay if your application requires UDP, then validate it end-to-end. Do not assume every GOST listener setting supports SOCKS5 UDP ASSOCIATE by default.
 
-## Alternative native Xray mode
+## Xray provider
 
-When you need multiple independent WireGuard or MASQUE profiles in one process, use [Xray WARP profile mode](xray-warp-profiles.md). That mode imports WGCF/Usque profiles directly and can optionally add a TUN inbound.
+For native WGCF WireGuard and Usque MASQUE profiles, choose either [Xray single-profile TUN gateway](gateway-macvlan.md#3-xray-core-gateway) or [Xray multi-profile SOCKS5 mode](xray-multi-ip.md).
