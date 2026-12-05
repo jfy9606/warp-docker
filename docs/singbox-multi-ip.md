@@ -39,7 +39,7 @@ The `data-singbox` volume keeps the tunnel identity, so the IP survives restarts
 Configuration is done via a `.env` file (docker compose interpolates it automatically) — **no need to edit the compose file**. Start from the shipped example:
 
 ```bash
-cp env.example .env
+cp .env.example .env
 # edit .env: set SINGBOX_PORTS to the port range you want, e.g.
 #   SINGBOX_PORTS=1080-1082   # 3 exits
 #   SINGBOX_PORTS=1080-1081   # 2 exits (default)
@@ -54,7 +54,7 @@ for p in $(seq 1080 1082); do
 done
 ```
 
-Each port shows its own IP (and usually a different `colo`). **`SINGBOX_PORTS` is the single knob**: the compose file runs the container in **host network mode**, so it listens directly on those host ports (no port mapping) and derives the tunnel count from the range (`1080-1082` → 3 tunnels). Set `WARP_IP_ROTATE_INTERVAL`, `WARP_LICENSE_KEY` and `WARP_SLEEP` in the same `.env`; see `env.example` for the full list. Changing `SINGBOX_PORTS` later only requires editing `.env` and `docker compose ... up -d` again.
+Each port shows its own IP (and usually a different `colo`). **`SINGBOX_PORTS` is the single knob**: the compose file runs the container in **host network mode**, so it listens directly on those host ports (no port mapping) and derives the tunnel count from the range (`1080-1082` → 3 tunnels). Set `WARP_IP_ROTATE_INTERVAL`, `WARP_LICENSE_KEY` and `WARP_SLEEP` in the same `.env`; see `.env.example` for the full list. Changing `SINGBOX_PORTS` later only requires editing `.env` and `docker compose ... up -d` again.
 
 ## Rotating the IPs
 
@@ -82,7 +82,7 @@ docker logs -f warp-singbox        # watch "tunnel 0: <old> -> <new>"
 
 ## Environment variables
 
-With docker compose, put these in `.env` (see `env.example`). With plain `docker run`, pass them with `-e`.
+With docker compose, put these in `.env` (see `.env.example`). With plain `docker run`, pass them with `-e`.
 
 | Variable | Default | Description |
 |---|---|---|
