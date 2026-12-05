@@ -1,55 +1,56 @@
-# Xray WARP multi-profile mode
+# Xray WARP profile modes
 
-This mode uses **one Xray-core process for multiple imported WARP profiles**. Each profile creates its own outbound and SOCKS5 listener. Xray supports both Cloudflare WARP WireGuard and the native Cloudflare MASQUE outbound; sing-box is not required.
+Xray-core supports two distinct network-delivery modes in this project. Both use native Xray WireGuard and MASQUE outbounds imported from WGCF and Usque profiles.
 
-Supported profile sources:
+## Multi-profile SOCKS5 mode
 
-- **WireGuard:** wgcf generates a standard WireGuard profile. The importer maps its key, interface addresses, peer key, endpoint, allowed IPs and MTU into Xray's native wireguard outbound.
-- **MASQUE:** usque register creates a MASQUE device configuration. The importer maps its P-256 private key, Cloudflare edge public key and assigned IPv4/IPv6 addresses into Xray's native masque outbound.
-
-## Quick start
-
-Read [Xray WARP profile setup](xray-warp-profiles.md) for registration and import commands. Profiles are mounted from ./profiles-xray and should never be committed to Git.
+One Xray process loads all profile files and creates one independent outbound and SOCKS5 inbound per profile.
 
 ~~~bash
 cp .env.example .env
 docker compose -f docker-compose.xray.yml build
-# Create one or more WGCF / Usque profiles as described in docs/xray-warp-profiles.md.
+# Create profiles as described in xray-warp-profiles.md.
 docker compose -f docker-compose.xray.yml up -d
 ~~~
 
 The renderer scans:
 
-- profiles-xray/wireguard/*.conf
-- profiles-xray/masque/*.json
+- `profiles-xray/wireguard/*.conf`
+- `profiles-xray/masque/*.json`
 
-Files are sorted by path. Each file gets a unique outbound and a SOCKS5 listener starting at XRAY_SOCKS_BASE_PORT (default 1080). The container logs the profile tag and assigned port. Profile tags are wg-<filename> and masque-<filename>.
+Files are sorted by path. Each profile receives a unique tag and a SOCKS5 listener with a consecutive port starting at `XRAY_SOCKS_BASE_PORT` (default 1080). The default listener is `0.0.0.0`; because SOCKS is `noauth` by default, apply firewall controls before exposing it to any untrusted network.
 
 ~~~bash
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-## MASQUE details
+Use the container logs to confirm the profile-to-port mapping. When using host networking, ensure the selected port range is not already occupied.
 
-The default MASQUE transport is HTTP/2 over TLS (XRAY_MASQUE_ALPN=h2) to Cloudflare's HTTP/2 edge. This is the conservative default for networks where UDP/QUIC is restricted. h3 can be selected, but the selected endpoint certificate must match the public key in the Usque profile; verify this against the exact endpoint before using it.
+## Single-profile TUN gateway mode
 
-WireGuard and MASQUE use different device key types. WGCF's Curve25519 key is for WireGuard only. Usque's P-256 ECDSA key is for MASQUE only; the keys cannot be interchanged.
-
-## Optional TUN mode
-
-To route host traffic through one selected Xray profile, use the separate override:
+For routed LAN traffic, use the separate macvlan deployment:
 
 ~~~bash
-docker compose -f docker-compose.xray.yml -f docker-compose.xray-tun.yml up -d --build
+docker compose -f docker-compose.xray-gateway.yml up -d --build
 ~~~
 
-The overlay grants NET_ADMIN, passes /dev/net/tun and enables Xray's TUN inbound with automatic default routes. Choose a profile with XRAY_TUN_PROFILE in .env, for example XRAY_TUN_PROFILE=masque-home or XRAY_TUN_PROFILE=wg-home (the prefix is part of the tag). If omitted, the first profile in sorted path order is selected.
+This is intentionally a single-client gateway. Set `XRAY_TUN_PROFILE` to the profile tag, for example `wg-home` or `masque-home`. If omitted, the first sorted profile is selected. Other profile files are ignored by this gateway process. The Xray TUN inbound is enabled automatically and the container has its own macvlan IP and IP forwarding enabled.
 
-**Warning:** TUN mode changes the host's routing table because the container uses host networking. Enable it only when you intend to route host traffic through WARP. The default Xray SOCKS-only mode does not receive NET_ADMIN and does not modify host routes.
+Do not combine this file with `docker-compose.xray.yml`: the SOCKS deployment uses host networking, while the gateway deployment uses a separate macvlan network namespace. They are alternative topologies, not Compose overlays.
+
+## Optional TUN in SOCKS mode
+
+The legacy `docker-compose.xray-tun.yml` overlay still enables TUN in the host-network deployment. This changes the Docker host's routing table and is not the recommended LAN gateway. Use the macvlan gateway file when other devices should route through the Xray container.
+
+## MASQUE details
+
+- The default transport is HTTP/3 (`XRAY_MASQUE_ALPN=h3`) using Usque's `endpoint_v4` and `endpoint_pub_key`.
+- HTTP/2 is an explicit fallback (`XRAY_MASQUE_ALPN=h2`) and requires a separate `endpoint_h2_pub_key` matching the H2 endpoint. Do not assume the H3 and H2 pins are interchangeable.
+- WGCF's Curve25519 key is for WireGuard only. Usque's P-256 key is for MASQUE only.
 
 ## Limitations
 
-- Cloudflare Local Proxy mode in the official-client container is a separate mode; it is not the same as Xray's native imported profiles.
-- Third-party WireGuard / MASQUE registrations are not Cloudflare's official desktop client. Cloudflare can change registration policy or restrict third-party sessions.
-- MASQUE profiles include credentials. Protect profiles-xray/masque/*.json and .state/; do not publish them.
+- WGCF/Usque profiles are third-party registrations, not the official Cloudflare client. Cloudflare may alter registration behavior or restrict sessions.
+- Usque JSON and WGCF profiles contain credentials. Keep them and their state directories out of Git.
+- CI validates profile transformation and Xray config syntax, but a live Cloudflare handshake still requires real registration data and an end-to-end network test.
