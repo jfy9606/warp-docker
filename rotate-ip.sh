@@ -61,7 +61,7 @@ fi
 
 # Reapply the official full-WARP client mode after re-registration.
 warp-cli --accept-tos tunnel protocol set MASQUE \
-    || { echo "[IP Rotation] [FATAL] Failed to set MASQUE."; exit 1; }
+    || echo "[IP Rotation] [WARN] Cloudflare policy enforced the tunnel protocol; keeping the policy value."
 warp-cli --accept-tos mode warp
 
 # reconnect (retry once to survive transient failures)
