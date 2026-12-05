@@ -28,8 +28,9 @@ jobs:
       - name: Validate Compose files
         run: |
           docker compose -f docker-compose.yml config --quiet
-          docker compose --env-file .env.example -f docker-compose.singbox.yml config --quiet
+          docker compose -f docker-compose.official-multi.yml config --quiet
           docker compose --env-file .env.example -f docker-compose.xray.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.xray.yml -f docker-compose.xray-tun.yml config --quiet
 
   build:
     needs: validate
@@ -40,13 +41,14 @@ jobs:
         include:
           - name: warp-gost
             file: Dockerfile
-            args: GOST_VERSION=3.3.3
-          - name: sing-box
-            file: singbox/Dockerfile
-            args: SING_BOX_VERSION=1.14.7
+            args: |
+              GOST_VERSION=3.3.3
           - name: xray-core
             file: xray/Dockerfile
-            args: XRAY_VERSION=26.3.27
+            args: |
+              XRAY_VERSION=26.11.9
+              WGCF_VERSION=2.3.1
+              USQUE_VERSION=4.2.1
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: docker/setup-qemu-action@v4.4.0
