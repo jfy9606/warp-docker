@@ -1,62 +1,53 @@
-# Use the proxy mode of WARP
+# Official Cloudflare WARP client
 
-> [!NOTE]
-> This article is based on the current WARP documentation, and the WARP commands may be changed by Cloudflare in the future. If you encounter any issues during following the instructions, please open an issue.
+The official-client provider supports two network-delivery styles: a GOST SOCKS5 endpoint, or one WARP client acting as an L3 gateway on a macvlan address.
 
-> [!WARNING]
-> UDP support is not available in the proxy mode of WARP.
+## One official client with SOCKS5
 
-Use `docker exec -it warp bash` to get into the container and run the following commands:
+Start the default deployment:
 
-```bash
-warp-cli mode proxy
-warp-cli proxy port 40000
-```
+~~~bash
+docker compose up -d --build
+docker logs -f warp
+~~~
 
-Create a new healthcheck script `new-healthcheck.sh` with content:
+Verify the egress:
 
-```bash
-#!/bin/bash
+~~~bash
+curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
+~~~
 
-curl -fsS --socks5-hostname 127.0.0.1:1080 "https://cloudflare.com/cdn-cgi/trace" | grep -qE "warp=(plus|on)" || exit 1
-exit 0
-```
+The host-side published port binds to `0.0.0.0:1080` by default. GOST listens on all container interfaces. The proxy is unauthenticated unless you configure GOST authentication; restrict access with firewall rules and do not expose it to the public Internet.
 
-Update the `docker-compose.yml` file:
-1. set env `GOST_ARGS` to `-L :1080 -F=127.0.0.1:40000`
-2. mount new healthcheck to `/healthcheck/connected-to-warp.sh`:
+The Linux Cloudflare client runs full WARP mode inside the container's own network namespace. GOST provides the client-facing SOCKS5 endpoint; this is not Cloudflare's desktop-only Local Proxy feature and does not run `warp-cli mode proxy`.
 
-For example, the default `docker-compose.yml` file will be changed to:
+## One official client as a macvlan gateway
 
-```yaml
-version: "3"
+Use the standalone gateway deployment:
 
-services:
-  warp:
-    image: caomingjun/warp
-    container_name: warp
-    restart: always
-    # add removed rule back (https://github.com/opencontainers/runc/pull/3468)
-    device_cgroup_rules:
-      - 'c 10:200 rwm'
-    ports:
-      - "1080:1080"
-    environment:
-      - WARP_SLEEP=2
-      - GOST_ARGS=-L :1080 -F=127.0.0.1:40000
-      # - WARP_LICENSE_KEY= # optional
-    cap_add:
-      # Docker already have them, these are for podman users
-      - MKNOD
-      - AUDIT_WRITE
-      # additional required cap for warp, both for podman and docker
-      - NET_ADMIN
-    sysctls:
-      - net.ipv6.conf.all.disable_ipv6=0
-      - net.ipv4.conf.all.src_valid_mark=1
-    volumes:
-      - ./data:/var/lib/cloudflare-warp
-      - ./new-healthcheck.sh:/healthcheck/connected-to-warp.sh
-```
+~~~bash
+docker compose -f docker-compose.official-gateway.yml up -d --build
+docker logs -f warp-gateway
+~~~
 
-After updating the `docker-compose.yml` file, run `docker-compose down && docker-compose up -d` to restart the container.
+Before starting it, create an external macvlan network and reserve the gateway's IPv4 address. Follow [gateway-macvlan.md](gateway-macvlan.md) for the complete setup. The container enables forwarding and installs nftables forwarding/MASQUERADE rules from its LAN interface to `CloudflareWARP`.
+
+GOST is disabled by default in gateway mode. To add a SOCKS5 endpoint on the same macvlan address, set `WARP_GATEWAY_GOST_ENABLE=1` and optionally `WARP_GATEWAY_SOCKS_PORT=1080` in `.env`. The listener binds to `0.0.0.0` inside the container.
+
+## Multiple independent official-client SOCKS5 exits
+
+~~~bash
+docker compose -f docker-compose.official-multi.yml up -d --build
+curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
+curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
+~~~
+
+Each service has an independent network namespace, Cloudflare registration, tunnel state and GOST listener. The sample maps ports 1080 and 1081 on `0.0.0.0`. Add more service blocks to scale. Each service must have a unique persistent data directory; never share one `/var/lib/cloudflare-warp` between clients.
+
+## UDP
+
+The default GOST listener is SOCKS5. Configure an explicit GOST listener/UDP relay if your application requires UDP, then validate it end-to-end. Do not assume every GOST listener setting supports SOCKS5 UDP ASSOCIATE by default.
+
+## Xray provider
+
+For native WGCF WireGuard and Usque MASQUE profiles, choose either [Xray single-profile TUN gateway](gateway-macvlan.md#3-xray-core-gateway) or [Xray multi-profile SOCKS5 mode](xray-multi-ip.md).

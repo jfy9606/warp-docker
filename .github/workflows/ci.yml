@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck
+      - name: Check shell syntax
+        shell: bash
+        run: |
+          while IFS= read -r -d '' script; do bash -n "$script"; done < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
+      - name: ShellCheck
+        run: find . -type f -name '*.sh' -not -path './.git/*' -print0 | xargs -0 shellcheck -S error
+      - name: Validate Compose files
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.official-multi.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.xray.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.xray.yml -f docker-compose.xray-tun.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.official-gateway.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.xray-gateway.yml config --quiet
+
+  xray-profile-test:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build Xray profile image
+        run: |
+          docker build -t warp-xray-test -f xray/Dockerfile \
+            --build-arg XRAY_VERSION=26.11.9 \
+            --build-arg WGCF_VERSION=2.3.1 \
+            --build-arg USQUE_VERSION=4.2.1 .
+      - name: Generate mixed WireGuard and MASQUE config
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/xray-profiles/wireguard" "$RUNNER_TEMP/xray-profiles/masque"
+          cat > "$RUNNER_TEMP/xray-profiles/wireguard/test.conf" <<'EOF'
+          [Interface]
+          PrivateKey = rylrWuY5qFSXhLIZ4WPvz1fS4nCapV9U/FoCzdZHXno=
+          Address = 172.16.0.2/32, 2606:4700:110:8a36::2/128
+          MTU = 1280
+
+          [Peer]
+          PublicKey = vqIbdwq20dbe5tYnFVALaO9wKnLtRe7ab8vDeyhLHK0=
+          AllowedIPs = 0.0.0.0/0, ::/0
+          Endpoint = 162.159.192.1:2408
+          PersistentKeepalive = 25
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openssl jq
+          openssl ecparam -name prime256v1 -genkey -noout -out "$RUNNER_TEMP/masque-key.pem"
+          MASQUE_PRIVATE_KEY="$(openssl pkcs8 -topk8 -nocrypt -in "$RUNNER_TEMP/masque-key.pem" -outform DER | base64 -w0)"
+          openssl pkey -in "$RUNNER_TEMP/masque-key.pem" -pubout -out "$RUNNER_TEMP/masque-public.pem"
+          MASQUE_PUBLIC_KEY="$(cat "$RUNNER_TEMP/masque-public.pem")"
+          jq -n \
+            --arg private_key "$MASQUE_PRIVATE_KEY" \
+            --arg endpoint_pub_key "$MASQUE_PUBLIC_KEY" \
+            --arg endpoint_h2_pub_key "$MASQUE_PUBLIC_KEY" \
+            --arg endpoint_h2_v4 "162.159.198.2" \
+            --arg ipv4 "172.16.0.3" \
+            --arg ipv6 "2606:4700:110:8a36::3" \
+            '{private_key:$private_key, endpoint_pub_key:$endpoint_pub_key, endpoint_h2_pub_key:$endpoint_h2_pub_key, endpoint_h2_v4:$endpoint_h2_v4, endpoint_v4:"162.159.198.1", ipv4:$ipv4, ipv6:$ipv6}' \
+            > "$RUNNER_TEMP/xray-profiles/masque/test.json"
+          docker run --rm \
+            -v "$RUNNER_TEMP/xray-profiles:/profiles" \
+            --entrypoint /bin/bash warp-xray-test -lc '
+              set -euo pipefail
+              /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\")] | length == 2" /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\") | .port] | sort == [1080,1081]" /etc/xray/config.json
+              jq -e "[.outbounds[].protocol] | sort == [\"freedom\",\"masque\",\"wireguard\"]" /etc/xray/config.json
+              jq -e ".routing.rules | length == 2" /etc/xray/config.json
+              XRAY_MASQUE_ALPN=h2 /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.outbounds[] | select(.protocol == \"masque\") | .streamSettings.tlsSettings.alpn[]] == [\"h2\"]" /etc/xray/config.json
+              XRAY_TUN_ENABLED=1 XRAY_TUN_PROFILE=masque-test /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"tun\")] | length == 1" /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\") | .listen] | all(. == \"0.0.0.0\")" /etc/xray/config.json
+              XRAY_NETWORK_MODE=gateway XRAY_TUN_PROFILE=masque-test /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"tun\")] | length == 1" /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\")] | length == 0" /etc/xray/config.json
+              jq -e "[.outbounds[] | select(.protocol == \"masque\" or .protocol == \"wireguard\")] | length == 1" /etc/xray/config.json
+              jq -e "[.outbounds[] | select(.protocol == \"masque\" or .protocol == \"wireguard\") | .tag] == [\"masque-test\"]" /etc/xray/config.json
+              XRAY_NETWORK_MODE=gateway XRAY_TUN_PROFILE=wg-test /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.outbounds[] | select(.protocol == \"masque\" or .protocol == \"wireguard\")] | length == 1" /etc/xray/config.json
+              jq -e "[.outbounds[] | select(.protocol == \"masque\" or .protocol == \"wireguard\") | .tag] == [\"wg-test\"]" /etc/xray/config.json
+            '
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: warp-gost
+            file: Dockerfile
+            args: |
+              GOST_VERSION=3.3.3
+          - name: xray-core
+            file: xray/Dockerfile
+            args: |
+              XRAY_VERSION=26.11.9
+              WGCF_VERSION=2.3.1
+              USQUE_VERSION=4.2.1
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-qemu-action@v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3
+      - uses: docker/setup-buildx-action@v4.4.1
+      - name: Build ${{ matrix.name }} (amd64 + arm64)
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/amd64,linux/arm64
+          build-args: ${{ matrix.args }}
+          push: false

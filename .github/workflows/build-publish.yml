@@ -4,73 +4,79 @@ on:
   workflow_dispatch:
     inputs:
       GOST_VERSION:
-        description: "Version of gost. If empty, the latest version will be used."
+        description: "Version of GOST. If empty, the latest stable v3 version will be used."
         required: false
         type: string
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@v4.4.0
         with:
-          image: tonistiigi/binfmt:qemu-v7.0.0
+          image: tonistiigi/binfmt:qemu-v10.2.3
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@v4.4.1
 
-      - name: Log into registry ${{ vars.REGISTRY }}
-        uses: docker/login-action@v4
+      - name: Log into registry
+        uses: docker/login-action@v4.8.0
         with:
           registry: ${{ vars.REGISTRY }}
           username: ${{ vars.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Get gost version
+      - name: Get GOST version
         id: get-gost-version
+        env:
+          REQUESTED_GOST_VERSION: ${{ inputs.GOST_VERSION }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "${{ github.event.inputs.GOST_VERSION }}" ]; then
-            echo "GOST_VERSION=$(curl -s -H 'authorization: Bearer ${{ secrets.GITHUB_TOKEN }}' 'https://api.github.com/repos/go-gost/gost/releases?per_page=100' | jq -r '.[] | select(.prerelease == false) | .tag_name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | cut -c 2-)" >> "$GITHUB_OUTPUT"
+          if [[ -z "$REQUESTED_GOST_VERSION" ]]; then
+            version="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" 'https://api.github.com/repos/go-gost/gost/releases?per_page=100' \
+              | jq -er '[.[] | select(.prerelease == false and .draft == false) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | first | ltrimstr("v")')"
           else
-            echo "GOST_VERSION=${{ github.event.inputs.GOST_VERSION }}" >> "$GITHUB_OUTPUT"
+            version="$REQUESTED_GOST_VERSION"
           fi
+          printf 'GOST_VERSION=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
-      # gost version must be a stable v3 release, i.e. <number>.<number>.<number> with major version >= 3
-      - name: Verify gost version
+      - name: Verify GOST version
         id: verify-gost-version
+        env:
+          GOST_VERSION: ${{ steps.get-gost-version.outputs.GOST_VERSION }}
         run: |
-          if [[ ! "${{ steps.get-gost-version.outputs.GOST_VERSION }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid gost version: ${{ steps.get-gost-version.outputs.GOST_VERSION }}"
-            exit 1
-          fi
-          if [[ "${{ steps.get-gost-version.outputs.GOST_VERSION }}" =~ ^[12]\. ]]; then
-            echo "Unsupported gost version ${{ steps.get-gost-version.outputs.GOST_VERSION }}: only gost v3 is supported, see https://gost.run"
+          if [[ ! "$GOST_VERSION" =~ ^([3-9]|[1-9][0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unsupported GOST version: $GOST_VERSION (only stable v3+ releases are supported)"
             exit 1
           fi
 
-      - name: Get WARP client version
+      - name: Get Cloudflare headless client version
         id: get-warp-client-version
         run: |
           curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
-          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ trixie main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
           sudo apt-get update
-          echo "WARP_VERSION=$(apt-cache show cloudflare-warp | grep '^Version:' | awk '{print $2}' | sed 's/-[0-9]*$//')" >> "$GITHUB_OUTPUT"
+          version="$(apt-cache show cloudflare-mesh | awk '/^Version:/{print $2; exit}' | sed 's/-[0-9]*$//')"
+          test -n "$version"
+          printf 'WARP_VERSION=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@v7.4.0
         with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
           build-args: |
             GOST_VERSION=${{ steps.get-gost-version.outputs.GOST_VERSION }}
             WARP_VERSION=${{ steps.get-warp-client-version.outputs.WARP_VERSION }}
             COMMIT_SHA=${{ github.sha }}
-            
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
           tags: |
             ${{ vars.REGISTRY }}/${{ vars.IMAGE_NAME }}:latest
             ${{ vars.REGISTRY }}/${{ vars.IMAGE_NAME }}:${{ steps.get-warp-client-version.outputs.WARP_VERSION }}-${{ steps.get-gost-version.outputs.GOST_VERSION }}
