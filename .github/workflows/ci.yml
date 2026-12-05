@@ -100,6 +100,7 @@ jobs:
               xray run -test -c /etc/xray/config.json
               jq -e "[.inbounds[] | select(.protocol == \"tun\")] | length == 1" /etc/xray/config.json
               jq -e "[.inbounds[] | select(.protocol == \"socks\") | .listen] | all(. == \"::\")" /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\") | .settings | has(\"ip\")] | all(. == false)" /etc/xray/config.json
               XRAY_NETWORK_MODE=gateway XRAY_TUN_PROFILE=masque-test /usr/local/bin/render-config.sh
               xray run -test -c /etc/xray/config.json
               jq -e "[.inbounds[] | select(.protocol == \"tun\")] | length == 1" /etc/xray/config.json
