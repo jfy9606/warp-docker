@@ -4,20 +4,18 @@ Docker images and Compose deployments for Cloudflare WARP with two distinct oper
 
 ## Mode A: official Cloudflare client + GOST
 
-The default deployment uses Cloudflare's official headless client package (cloudflare-mesh), selects MASQUE, enables the official Local Proxy mode and chains GOST to the client's local proxy. GOST exposes a SOCKS5/HTTP proxy on port 1080.
+The default deployment uses Cloudflare's official headless client package (cloudflare-mesh), selects MASQUE and runs full WARP mode inside the container's own network namespace. GOST exposes a SOCKS5/HTTP proxy on port 1080; GOST's outbound connections use that isolated WARP route. The host's default route is not changed.
 
 ~~~bash
 docker compose up -d --build
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-Cloudflare Local Proxy mode only proxies applications configured to use it. In this container, GOST is the client-facing proxy. Cloudflare's Local Proxy mode does not provide UDP proxying; use it for TCP-based SOCKS5/HTTP traffic.
-
-To use full-device WARP routing instead, set WARP_MODE=warp in .env or the Compose environment. WARP_ENABLE_NAT=1 is only valid with WARP_MODE=warp.
+Cloudflare's own Local Proxy is currently documented as a desktop-client feature, not a supported Linux CLI mode. This project therefore does not invoke `warp-cli mode proxy`: it uses the official Linux client's full WARP mode within the container namespace, then exposes only GOST's proxy listener to consumers. The container is isolated from the host network namespace, so the host's default route remains unchanged. The exact UDP behavior depends on the selected GOST listener configuration.
 
 ### Multiple independent official-client registrations
 
-Each container needs its own WARP registration/state and local-proxy port. The supplied multi-instance file starts two isolated clients, with SOCKS5 ports 1080 and 1081:
+Each container needs its own WARP registration/state and network namespace. The supplied multi-instance file starts two isolated clients, with SOCKS5 ports 1080 and 1081:
 
 ~~~bash
 docker compose -f docker-compose.official-multi.yml up -d --build
