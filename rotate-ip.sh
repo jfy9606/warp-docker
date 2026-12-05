@@ -59,7 +59,7 @@ if [ -n "$WARP_LICENSE_KEY" ]; then
         || echo "[IP Rotation] [WARN] Failed to apply license key (device limit reached?). Skipped."
 fi
 
-# Reapply the selected client mode and local-proxy listener after re-registration.
+# Reapply the official full-WARP client mode after re-registration.
 warp-cli --accept-tos tunnel protocol set MASQUE \
     || { echo "[IP Rotation] [FATAL] Failed to set MASQUE."; exit 1; }
 warp-cli --accept-tos mode warp
