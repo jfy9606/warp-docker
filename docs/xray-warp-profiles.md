@@ -30,6 +30,7 @@ Usque registers and enrolls a P-256 MASQUE identity and writes its JSON configur
 mkdir -p profiles-xray/masque
 
 docker compose -f docker-compose.xray.yml run --rm --entrypoint usque xray -c /profiles/masque/home.json register --accept-tos
+chmod 600 profiles-xray/masque/home.json
 ~~~
 
 Repeat with a different JSON path for each MASQUE identity. Usque's JSON contains confidential registration material (including the private key, access token and license fields); protect the file and never commit it.
