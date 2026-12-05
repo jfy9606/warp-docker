@@ -32,7 +32,11 @@ if [ -f /var/lib/cloudflare-warp/mdm.xml ] && [ -z "$REGISTER_WHEN_MDM_EXISTS" ]
 fi
 
 # current IP, for logging only (may be empty if the tunnel is briefly down)
-old_ip=$(curl -fsS https://cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/^ip=/{print $2}' || true)
+if [[ "${WARP_MODE:-proxy}" == "proxy" ]]; then
+    old_ip=$(curl -fsS --max-time 10 --socks5-hostname "127.0.0.1:${SOCKS_PORT:-1080}" https://cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/^ip=/{print $2}' || true)
+else
+    old_ip=$(curl -fsS --max-time 10 https://cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/^ip=/{print $2}' || true)
+fi
 
 warp-cli --accept-tos disconnect
 
@@ -55,9 +59,13 @@ if [ -n "$WARP_LICENSE_KEY" ]; then
         || echo "[IP Rotation] [WARN] Failed to apply license key (device limit reached?). Skipped."
 fi
 
-# use MASQUE as the default tunnel protocol (same as entrypoint.sh)
+# Reapply the selected client mode and local-proxy listener after re-registration.
 warp-cli --accept-tos tunnel protocol set MASQUE \
-    || echo "[IP Rotation] [WARN] Failed to set tunnel protocol to MASQUE, skipped."
+    || { echo "[IP Rotation] [FATAL] Failed to set MASQUE."; exit 1; }
+warp-cli --accept-tos mode "${WARP_MODE:-proxy}"
+if [[ "${WARP_MODE:-proxy}" == "proxy" ]]; then
+    warp-cli --accept-tos proxy port "${WARP_PROXY_PORT:-40000}"
+fi
 
 # reconnect (retry once to survive transient failures)
 if ! warp-cli --accept-tos connect; then
@@ -69,5 +77,9 @@ fi
 # wait for the connection to come up
 sleep "$WARP_SLEEP"
 
-new_ip=$(curl -fsS https://cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/^ip=/{print $2}' || true)
+if [[ "${WARP_MODE:-proxy}" == "proxy" ]]; then
+    new_ip=$(curl -fsS --max-time 10 --socks5-hostname "127.0.0.1:${SOCKS_PORT:-1080}" https://cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/^ip=/{print $2}' || true)
+else
+    new_ip=$(curl -fsS --max-time 10 https://cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/^ip=/{print $2}' || true)
+fi
 echo "[IP Rotation] Done. IP changed from '$old_ip' to '$new_ip'."
