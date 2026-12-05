@@ -56,7 +56,7 @@ The `data-xray` volume keeps the tunnel identity, so the IP survives restarts. D
 Configuration is done via a `.env` file (docker compose interpolates it automatically) — **no need to edit the compose file**. Start from the shipped example:
 
 ```bash
-cp env.example .env
+cp .env.example .env
 # edit .env: set XRAY_PORTS to the port range you want, e.g.
 #   XRAY_PORTS=1080-1082   # 3 exits
 #   XRAY_PORTS=1080-1081   # 2 exits (default)
@@ -71,7 +71,7 @@ for p in $(seq 1080 1082); do
 done
 ```
 
-Each port shows its own IP (and usually a different `colo`). **`XRAY_PORTS` is the single knob**: the compose file runs the container in **host network mode**, so it listens directly on those host ports (no port mapping) and derives the tunnel count from the range (`1080-1082` → 3 tunnels). Set `WARP_IP_ROTATE_INTERVAL`, `WARP_LICENSE_KEY` and `WARP_SLEEP` in the same `.env`; see `env.example` for the full list. Changing `XRAY_PORTS` later only requires editing `.env` and `docker compose ... up -d` again.
+Each port shows its own IP (and usually a different `colo`). **`XRAY_PORTS` is the single knob**: the compose file runs the container in **host network mode**, so it listens directly on those host ports (no port mapping) and derives the tunnel count from the range (`1080-1082` → 3 tunnels). Set `WARP_IP_ROTATE_INTERVAL`, `WARP_LICENSE_KEY` and `WARP_SLEEP` in the same `.env`; see `.env.example` for the full list. Changing `XRAY_PORTS` later only requires editing `.env` and `docker compose ... up -d` again.
 
 ## Rotating the IPs
 
@@ -99,7 +99,7 @@ docker logs -f warp-xray        # watch "tunnel 0: <old> -> <new>"
 
 ## Environment variables
 
-With docker compose, put these in `.env` (see `env.example`). With plain `docker run`, pass them with `-e`.
+With docker compose, put these in `.env` (see `.env.example`). With plain `docker run`, pass them with `-e`.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -130,7 +130,7 @@ Implementation: each wireguard outbound gets `"proxySettings": { "tag": "socks-o
 Requirements & behavior:
 
 - **The upstream proxy MUST support SOCKS5 UDP ASSOCIATE** — xray has no `udp_over_tcp` equivalent, and WireGuard is UDP end to end. A TCP-only SOCKS5 proxy will never complete a WireGuard handshake.
-- **Keep `XRAY_VERSION` pinned**: the proxy chain is verified against the pinned release 26.3.27. Newer xray-core releases refactored the wireguard outbound (the endpoint is now dialed directly via the system dialer) and may ignore `proxySettings` — do not bump `XRAY_VERSION` blindly if you rely on chaining.
+- **Keep `XRAY_VERSION` pinned at 26.3.27 while using `WARP_PROXY`**: v26.3.27 uses the outbound dialer passed into the WireGuard handler. v26.11.9 instead creates its UDP socket through `FinalMask.DialUDP` or `internet.DialSystem`; the generic `proxySettings` chain is therefore not known to carry the WireGuard UDP session. Do not update this pin until the newer dial path is explicitly supported and a real SOCKS5 UDP-associate end-to-end test passes.
 - **Hostname resolution**: a proxy hostname is resolved once at startup and again at each rotation, using the container's DNS — which is outside the tunnel (userspace gVisor WireGuard never touches the system route table), so it is never circular. If the hostname cannot be resolved from the container, put an IP in `WARP_PROXY` (`socks5://1.2.3.4:1080`).
 - **Registration through the proxy**: the Cloudflare API calls (registration, WARP+ license binding, rotation/device deletion) also go through the proxy, so the container needs no direct route to `api.cloudflareclient.com` — only the proxy does.
 - **Auth**: `socks5://user:pass@host:port` (user/pass may be percent-encoded). IPv6 proxies are written `socks5://[::1]:1080`.
