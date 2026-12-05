@@ -19,17 +19,19 @@ services:
     device_cgroup_rules:
       - 'c 10:200 rwm'
     ports:
-      - "1080:1080"
+      - "${SOCKS_PORT:-1080}:${SOCKS_PORT:-1080}"
     environment:
       - WARP_SLEEP=2
+      - WARP_MODE=${WARP_MODE:-proxy}
+      - WARP_PROXY_PORT=${WARP_PROXY_PORT:-40000}
+      - SOCKS_PORT=${SOCKS_PORT:-1080}
+      - GOST_ARGS=${GOST_ARGS:-}
       # - WARP_LICENSE_KEY= # optional
       # - WARP_ENABLE_NAT=1 # enable nat
       # - WARP_IP_ROTATE_INTERVAL=6h # rotate the WARP IP periodically (GNU sleep duration, e.g. 3600, 30m, 6h)
       #
-      # WARP_PROXY (chaining the tunnel through an upstream SOCKS5 proxy) is
-      # NOT supported by the official WARP client. Use the sing-box or xray
-      # multi-IP mode (docker-compose.singbox.yml / docker-compose.xray.yml)
-      # instead.
+      # Local Proxy mode uses official WARP MASQUE behind GOST. Cloudflare
+      # Local Proxy is TCP-only; set WARP_MODE=warp for full-device routing.
     cap_add:
       # Docker already have them, these are for podman users
       - MKNOD
