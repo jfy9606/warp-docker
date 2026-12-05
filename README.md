@@ -1,21 +1,42 @@
 # warp-docker
 
-Docker images and Compose deployments for Cloudflare WARP with two distinct operating modes.
+Docker deployments for Cloudflare WARP through either the official Cloudflare client or native Xray-core WireGuard/MASQUE profiles.
 
-## Mode A: official Cloudflare client + GOST
+## Deployment matrix
 
-The default deployment uses Cloudflare's official headless client package (cloudflare-mesh), selects MASQUE and runs full WARP mode inside the container's own network namespace. GOST exposes a SOCKS5/HTTP proxy on port 1080; GOST's outbound connections use that isolated WARP route. The host's default route is not changed. The published SOCKS5 port binds to 127.0.0.1 by default to avoid exposing an unauthenticated proxy to the LAN or Internet.
+The project has two independent provider choices and two network-delivery choices:
+
+| Provider | Single-client TUN + macvlan gateway | Multi-client SOCKS5 |
+|---|---|---|
+| Official Cloudflare client | `docker-compose.official-gateway.yml` — one official WARP client, a dedicated LAN IP, forwarding/NAT, optional GOST SOCKS5 | `docker-compose.official-multi.yml` — multiple isolated official clients, each with its own state and SOCKS5 port |
+| Xray-core + WGCF/Usque | `docker-compose.xray-gateway.yml` — one selected profile, Xray TUN inbound, dedicated LAN IP | `docker-compose.xray.yml` — one Xray process, multiple WireGuard/MASQUE outbounds and per-profile SOCKS5 ports |
+
+Use the simple Compose file for a single official-client SOCKS5 endpoint. The dedicated macvlan gateway files are L3 gateway deployments; they are not overlays on the host-network SOCKS configurations.
+
+## 1. Official Cloudflare client
+
+### One official client with SOCKS5
 
 ~~~bash
 docker compose up -d --build
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-Cloudflare's own Local Proxy is currently documented as a desktop-client feature, not a supported Linux CLI mode. This project therefore does not invoke `warp-cli mode proxy`: it uses the official Linux client's full WARP mode within the container namespace, then exposes only GOST's proxy listener to consumers. The container is isolated from the host network namespace, so the host's default route remains unchanged. The exact UDP behavior depends on the selected GOST listener configuration.
+The default listener binds to `0.0.0.0:1080` on the host. It uses GOST as the client-facing SOCKS5 server; its outbound connections are routed by the official Linux WARP client running in full WARP mode inside the container's own network namespace.
 
-### Multiple independent official-client registrations
+Cloudflare currently documents its built-in **Local Proxy** mode as a desktop-client feature, not a supported Linux CLI mode. This project does not invoke `warp-cli mode proxy`; GOST provides the SOCKS5 facade.
 
-Each container needs its own WARP registration/state and network namespace. The supplied multi-instance file starts two isolated clients, with SOCKS5 ports 1080 and 1081:
+### One official client as an L3 gateway
+
+See [Single-client TUN gateway with macvlan](docs/gateway-macvlan.md). This gives the official WARP container its own LAN IP and enables forwarding/NAT through the `CloudflareWARP` tunnel interface:
+
+~~~bash
+docker compose -f docker-compose.official-gateway.yml up -d --build
+~~~
+
+GOST is disabled in this topology by default. Set `WARP_GATEWAY_GOST_ENABLE=1` to additionally expose a SOCKS5 listener on the gateway's macvlan IP.
+
+### Multiple independent official clients
 
 ~~~bash
 docker compose -f docker-compose.official-multi.yml up -d --build
@@ -23,38 +44,37 @@ curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-Add another service block with a unique host data directory and SOCKS5 port to expand the set. Do not mount the same WARP state directory into more than one container.
+Each service has a separate network namespace, registration state, WARP tunnel, GOST listener and host port. The examples bind SOCKS5 to `0.0.0.0`. Add another service block with a unique state directory and port to scale further. Never mount one official-client state directory into multiple containers.
 
-The official-client state lives under ./data. Back it up before changing package flavor or replacing the registration.
+## 2. Xray-core with WGCF / Usque profiles
 
-## Mode B: native Xray WireGuard / MASQUE profiles
+The Xray image includes pinned versions of WGCF and Usque and verifies the downloaded release assets with SHA-256. It imports:
 
-The Xray deployment uses Xray-core's native WireGuard and Cloudflare MASQUE outbounds. It imports:
-- WGCF-generated WireGuard profiles.
-- Usque-generated MASQUE registration JSON.
+- WGCF-generated WireGuard `.conf` profiles into Xray's native WireGuard outbound.
+- Usque-generated MASQUE JSON into Xray's native MASQUE outbound.
 
-One Xray process can load multiple profiles. Each profile creates one outbound and one SOCKS5 listener, allocated consecutively from XRAY_SOCKS_BASE_PORT. The default listener binds to 127.0.0.1.
+Read [Xray profile creation and import](docs/xray-warp-profiles.md) before generating credentials. Never commit the resulting files or registration state.
 
-Start with the [profile registration and import guide](docs/xray-warp-profiles.md):
+### One selected profile as a TUN gateway
+
+~~~bash
+docker compose -f docker-compose.xray-gateway.yml up -d --build
+~~~
+
+Set `XRAY_TUN_PROFILE` to one profile tag, such as `wg-home` or `masque-home`. If omitted, the renderer selects the first profile in sorted path order. Gateway mode loads only that profile and routes the container's forwarded traffic through the Xray TUN inbound. It assigns a separate LAN IP through the external macvlan network.
+
+### One Xray process with multiple SOCKS5 exits
 
 ~~~bash
 cp .env.example .env
 docker compose -f docker-compose.xray.yml build
-# Create files under profiles-xray/wireguard/ and profiles-xray/masque/.
+# Generate or copy WGCF/Usque profiles under profiles-xray/.
 docker compose -f docker-compose.xray.yml up -d
 ~~~
 
-The default MASQUE transport is HTTP/3 over QUIC, using the endpoint and certificate-key pair returned by Usque. HTTP/2 is available as an explicit fallback when each profile also supplies the distinct `endpoint_h2_pub_key` for its H2 endpoint. Xray's native MASQUE client uses the P-256 private key, edge public key and addresses supplied by Usque. WGCF's Curve25519 key is only for WireGuard.
+Each profile receives its own Xray outbound and SOCKS5 inbound. The host-network listeners bind to `0.0.0.0` by default and use consecutive ports starting from `XRAY_SOCKS_BASE_PORT` (default 1080). Inspect the container log for the profile-to-port mapping.
 
-### Optional TUN routing
-
-TUN is opt-in because it changes the host's routing table. To route host traffic through the selected Xray profile:
-
-~~~bash
-docker compose -f docker-compose.xray.yml -f docker-compose.xray-tun.yml up -d --build
-~~~
-
-Choose the outbound tag in XRAY_TUN_PROFILE, such as wg-home or masque-home. Without a selection, the first sorted profile is used. See [Xray multi-profile mode](docs/xray-multi-ip.md).
+The default MASQUE transport is HTTP/3 over QUIC. HTTP/2 can be selected with `XRAY_MASQUE_ALPN=h2` only when the profile contains the separate `endpoint_h2_pub_key` for the H2 endpoint.
 
 ## Component versions
 
@@ -68,14 +88,12 @@ Choose the outbound tag in XRAY_TUN_PROFILE, such as wg-home or masque-home. Wit
 | Debian base | trixie-slim |
 | Alpine build/runtime | 3.25 |
 
-The Xray image verifies the pinned upstream binary SHA-256 values during build. The official image installs Cloudflare's headless client package without editing dpkg metadata.
+The GitHub Actions workflow validates shell scripts and Compose files, tests generated Xray configurations (WireGuard, MASQUE H2/H3, multi-profile SOCKS and single-profile TUN gateway), then builds both images for linux/amd64 and linux/arm64.
 
-## Profile and state security
+## Network exposure and credentials
 
-Do not commit WARP credentials, account files, WGCF profiles or Usque JSON. The repository ignores the profile state and generated configs under profiles-xray. The official registration data is persisted in ./data or separate per-instance directories.
-
-Third-party WireGuard and MASQUE registration behavior is controlled by Cloudflare and can change. Keep the official-client mode as the supported fallback when an imported profile stops working.
-
-## Build and publish
-
-The GitHub Actions workflow validates shell scripts and Compose files, then builds the official and Xray images for amd64 and arm64. The separate Build and publish workflow can publish the official GOST image to a registry when manually dispatched.
+- SOCKS5 listeners use `noauth` by default and bind to `0.0.0.0` as requested. Restrict access with a firewall or add authentication before allowing untrusted clients. Never expose an unauthenticated SOCKS proxy directly to the public Internet.
+- The macvlan gateway files require a pre-created external macvlan network; see [gateway networking](docs/gateway-macvlan.md). Docker macvlan is Linux-only and the host cannot normally reach a macvlan container through its parent interface.
+- Official registration data is stored separately for each client. Back up the relevant `data` directory before changing packages or registration state.
+- WGCF `.conf`, Usque JSON, private keys, access tokens and local account state must stay outside Git.
+- Cloudflare may change third-party WireGuard/MASQUE registration policies. The official-client provider remains the fallback if an imported profile stops working.
