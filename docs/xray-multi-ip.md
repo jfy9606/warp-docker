@@ -18,7 +18,7 @@ The renderer scans:
 - `profiles-xray/wireguard/*.conf`
 - `profiles-xray/masque/*.json`
 
-Files are sorted by path. Each profile receives a unique tag and a SOCKS5 listener with a consecutive port starting at `XRAY_SOCKS_BASE_PORT` (default 1080). The default listener is `::`, which Xray treats as a dual-stack wildcard for IPv6 and IPv4. The listener port is shared across both address families. Because SOCKS is `noauth` by default, apply firewall controls before exposing it to any untrusted network. Test IPv6 from the host with `curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace`.
+Files are sorted by path. Each profile receives a unique tag and a SOCKS5 listener with a consecutive port starting at `XRAY_SOCKS_BASE_PORT` (default 1080). The default listener is `::`, which Xray treats as a dual-stack wildcard for IPv6 and IPv4. The listener port is shared across both address families. The SOCKS UDP relay address is not hard-coded; Xray derives it from the local address that accepted the TCP session, allowing IPv4 and IPv6 clients to receive the matching relay address. Because SOCKS is `noauth` by default, apply firewall controls before exposing it to any untrusted network. Test IPv6 from the host with `curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace`.
 
 ~~~bash
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
