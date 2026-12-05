@@ -68,10 +68,11 @@ jobs:
           jq -n \
             --arg private_key "$MASQUE_PRIVATE_KEY" \
             --arg endpoint_pub_key "$MASQUE_PUBLIC_KEY" \
+            --arg endpoint_h2_pub_key "$MASQUE_PUBLIC_KEY" \
             --arg endpoint_h2_v4 "162.159.198.2" \
             --arg ipv4 "172.16.0.3" \
             --arg ipv6 "2606:4700:110:8a36::3" \
-            '{private_key:$private_key, endpoint_pub_key:$endpoint_pub_key, endpoint_h2_v4:$endpoint_h2_v4, ipv4:$ipv4, ipv6:$ipv6}' \
+            '{private_key:$private_key, endpoint_pub_key:$endpoint_pub_key, endpoint_h2_pub_key:$endpoint_h2_pub_key, endpoint_h2_v4:$endpoint_h2_v4, endpoint_v4:"162.159.198.1", ipv4:$ipv4, ipv6:$ipv6}' \
             > "$RUNNER_TEMP/xray-profiles/masque/test.json"
           docker run --rm \
             -v "$RUNNER_TEMP/xray-profiles:/profiles" \
@@ -83,6 +84,12 @@ jobs:
               jq -e "[.inbounds[] | select(.protocol == \"socks\") | .port] | sort == [1080,1081]" /etc/xray/config.json
               jq -e "[.outbounds[].protocol] | sort == [\"freedom\",\"masque\",\"wireguard\"]" /etc/xray/config.json
               jq -e ".routing.rules | length == 2" /etc/xray/config.json
+              XRAY_MASQUE_ALPN=h2 /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.outbounds[] | select(.protocol == \"masque\") | .streamSettings.tlsSettings.alpn[]] == [\"h2\"]" /etc/xray/config.json
+              XRAY_TUN_ENABLED=1 XRAY_TUN_PROFILE=masque-test /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"tun\")] | length == 1" /etc/xray/config.json
             '
 
   build:
