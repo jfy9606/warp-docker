@@ -1,5 +1,5 @@
 # Default one-client official WARP + GOST SOCKS5 deployment.
-# Use docker-compose.official-gateway.yml for the macvlan L3 gateway topology.
+# The project bridge is dual-stack when Docker daemon IPv6 is enabled.
 
 services:
   warp:
@@ -19,7 +19,7 @@ services:
       WARP_SLEEP: ${WARP_SLEEP:-2}
       SOCKS_PORT: ${SOCKS_PORT:-1080}
       GOST_ENABLE: "1"
-      GOST_LISTEN_ADDR: 0.0.0.0
+      GOST_LISTEN_ADDR: ${GOST_LISTEN_ADDR:-}
       GOST_ARGS: ${GOST_ARGS:-}
       WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
       WARP_IP_ROTATE_INTERVAL: ${WARP_IP_ROTATE_INTERVAL:-}
@@ -30,6 +30,11 @@ services:
       - NET_ADMIN
     sysctls:
       - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.default.disable_ipv6=0
       - net.ipv4.conf.all.src_valid_mark=1
     volumes:
       - ./data:/var/lib/cloudflare-warp
+
+networks:
+  default:
+    enable_ipv6: true
