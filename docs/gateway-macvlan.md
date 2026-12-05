@@ -69,7 +69,16 @@ curl https://cloudflare.com/cdn-cgi/trace
 
 For Xray, use `192.168.1.251` instead. Restore the original gateway after the test. For permanent deployment, prefer a router static route or policy-based routing rule for a selected client/subnet before changing the whole LAN's DHCP default gateway. Keep a fallback path in case the WARP tunnel disconnects.
 
-Verify the two address families separately. For example, from a Linux LAN client, route both families through the official gateway (or substitute the Xray gateway addresses):\n\n~~~bash\nsudo ip route replace default via 192.168.1.250\nsudo ip -6 route replace default via fd42:4242:2189:ac::250 dev eth0\ncurl -4 https://cloudflare.com/cdn-cgi/trace\ncurl -6 https://cloudflare.com/cdn-cgi/trace\n~~~\n\nFor Xray, use `192.168.1.251` and `fd42:4242:2189:ac::251`. The WARP profile must provide IPv6 tunnel addressing/routing. The upstream LAN must also route the ULA or global prefix correctly; IPv6 forwarding settings alone do not create an upstream route.
+Verify the two address families separately. For example, from a Linux LAN client, route both families through the official gateway (or substitute the Xray gateway addresses):
+
+~~~bash
+sudo ip route replace default via 192.168.1.250
+sudo ip -6 route replace default via fd42:4242:2189:ac::250 dev eth0
+curl -4 https://cloudflare.com/cdn-cgi/trace
+curl -6 https://cloudflare.com/cdn-cgi/trace
+~~~
+
+For Xray, use `192.168.1.251` and `fd42:4242:2189:ac::251`. The WARP profile must provide IPv6 tunnel addressing/routing. The upstream LAN must also route the ULA or global prefix correctly; IPv6 forwarding settings alone do not create an upstream route.
 
 ## 5. Security and operational notes
 
