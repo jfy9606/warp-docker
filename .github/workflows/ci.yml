@@ -32,6 +32,54 @@ jobs:
           docker compose --env-file .env.example -f docker-compose.xray.yml config --quiet
           docker compose --env-file .env.example -f docker-compose.xray.yml -f docker-compose.xray-tun.yml config --quiet
 
+  xray-profile-test:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build Xray profile image
+        run: |
+          docker build -t warp-xray-test -f xray/Dockerfile \
+            --build-arg XRAY_VERSION=26.11.9 \
+            --build-arg WGCF_VERSION=2.3.1 \
+            --build-arg USQUE_VERSION=4.2.1 .
+      - name: Generate mixed WireGuard and MASQUE config
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/xray-profiles/wireguard" "$RUNNER_TEMP/xray-profiles/masque"
+          cat > "$RUNNER_TEMP/xray-profiles/wireguard/test.conf" <<'EOF'
+          [Interface]
+          PrivateKey = rylrWuY5qFSXhLIZ4WPvz1fS4nCapV9U/FoCzdZHXno=
+          Address = 172.16.0.2/32, 2606:4700:110:8a36::2/128
+          MTU = 1280
+
+          [Peer]
+          PublicKey = vqIbdwq20dbe5tYnFVALaO9wKnLtRe7ab8vDeyhLHK0=
+          AllowedIPs = 0.0.0.0/0, ::/0
+          Endpoint = 162.159.192.1:2408
+          PersistentKeepalive = 25
+          EOF
+          cat > "$RUNNER_TEMP/xray-profiles/masque/test.json" <<'EOF'
+          {
+            "private_key": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgZnGWEp3aWUzdNHieUttkzC4EdsNiK9cTukNimpRXUo6hRANCAASKdkhCFIZBoOM7zTfJojclh2pQfozcjkncAjG2ZnW2FrNVrmQmTRdcLg+lKTkCI1iPzGOZERipgbE3QIvkGIIRA==",
+            "endpoint_h2_v4": "162.159.198.2",
+            "endpoint_pub_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEinZIQhSGQaDjO803yaI3JYdqQfoz\ncjkncAjG2ZnW2FrNVrmQmTRdcLg+lKTkCI1iPzGOZERipgbE3QIvkGIIRA==\n-----END PUBLIC KEY-----\n",
+            "ipv4": "172.16.0.3",
+            "ipv6": "2606:4700:110:8a36::3"
+          }
+          EOF
+          docker run --rm \
+            -v "$RUNNER_TEMP/xray-profiles:/profiles" \
+            --entrypoint /bin/bash warp-xray-test -lc '
+              set -euo pipefail
+              /usr/local/bin/render-config.sh
+              xray run -test -c /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\")] | length == 2" /etc/xray/config.json
+              jq -e "[.inbounds[] | select(.protocol == \"socks\") | .port] | sort == [1080,1081]" /etc/xray/config.json
+              jq -e "[.outbounds[].protocol] | sort == [\"freedom\",\"masque\",\"wireguard\"]" /etc/xray/config.json
+              jq -e ".routing.rules | length == 2" /etc/xray/config.json
+            '
+
   build:
     needs: validate
     runs-on: ubuntu-latest
