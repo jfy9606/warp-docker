@@ -11,7 +11,7 @@ services:
     build:
       context: .
       args:
-        GOST_VERSION: 3.2.6
+        GOST_VERSION: 3.3.3
     image: warp-docker:latest
     container_name: warp
     restart: always
