@@ -112,12 +112,16 @@ for file in "${profiles[@]}"; do
         if [[ "$MASQUE_ALPN" == "h2" ]]; then
             server_address="$(jq -r '.endpoint_h2_v4 // empty' "$file")"
             server_address="${server_address:-162.159.198.2}"
+            public_key="$(jq -er '.endpoint_h2_pub_key | select(type=="string" and length>0)' "$file")" || {
+                echo "[FATAL] HTTP/2 needs endpoint_h2_pub_key in $file; do not reuse the H3 endpoint pin." >&2
+                exit 1
+            }
         else
-            server_address="$(jq -r '.endpoint_v4 // empty' "$file")"
+            server_address="$(jq -r '.endpoint_v4 // .endpoint_v6 // empty' "$file")"
             server_address="${server_address:-162.159.198.1}"
+            public_key="$(jq -er '.endpoint_pub_key | select(type=="string" and length>0)' "$file")"
         fi
         private_key="$(jq -er '.private_key | select(type=="string" and length>0)' "$file")"
-        public_key="$(jq -er '.endpoint_pub_key | select(type=="string" and length>0)' "$file")"
         ipv4="$(jq -r '.ipv4 // empty' "$file")"
         ipv6="$(jq -r '.ipv6 // empty' "$file")"
         addresses=()
