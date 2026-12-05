@@ -31,7 +31,7 @@ services:
     <<: *warp-common
     container_name: warp-1
     ports:
-      - "0.0.0.0:1080:1080"
+      - "1080:1080"
     environment:
       WARP_MODE: socks5
       WARP_SLEEP: 2
@@ -48,7 +48,7 @@ services:
     <<: *warp-common
     container_name: warp-2
     ports:
-      - "0.0.0.0:1081:1081"
+      - "1081:1081"
     environment:
       WARP_MODE: socks5
       WARP_SLEEP: 2
