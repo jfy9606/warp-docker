@@ -16,14 +16,16 @@ Both require a Linux Docker host and a macvlan network attached to the LAN-facin
 Replace the interface, subnet and gateway with values from your LAN. For a tagged VLAN, use the VLAN interface (for example `eno1.100`) as the parent.
 
 ~~~bash
-docker network create -d macvlan \
+docker network create -d macvlan --ipv6 \
   --subnet=192.168.1.0/24 \
   --gateway=192.168.1.1 \
+  --subnet=fd42:4242:2189:ac::/64 \
+  --gateway=fd42:4242:2189:ac::1 \
   -o parent=eno1 \
   warp-macvlan
 ~~~
 
-Reserve the gateway-container IPs in DHCP or your IPAM system so another host cannot receive them. The examples use `192.168.1.250` for the official client and `192.168.1.251` for Xray. Set `WARP_MACVLAN_NETWORK`, `WARP_GATEWAY_IPV4`, and `XRAY_GATEWAY_IPV4` in `.env` when using different values.
+Reserve both address families in DHCP/IPAM so no other device can claim them. The examples use `192.168.1.250` / `fd42:4242:2189:ac::250` for the official client and `192.168.1.251` / `fd42:4242:2189:ac::251` for Xray. Set `WARP_MACVLAN_NETWORK`, `WARP_GATEWAY_IPV4`, `WARP_GATEWAY_IPV6`, `XRAY_GATEWAY_IPV4`, and `XRAY_GATEWAY_IPV6` in `.env` when using different values. The ULA subnet in this example is for illustration; use an IPv6 prefix that is valid and routed on your LAN.
 
 ## 2. Official Cloudflare client gateway
 
@@ -32,7 +34,7 @@ docker compose -f docker-compose.official-gateway.yml up -d --build
 docker logs -f warp-gateway
 ~~~
 
-The container runs Cloudflare's official Linux client in full WARP mode. It enables the container network namespace's IPv4/IPv6 forwarding and adds nftables forwarding/MASQUERADE rules from `eth0` to `CloudflareWARP`. This is a routed gateway, not Cloudflare's desktop-only Local Proxy mode.
+The container runs Cloudflare's official Linux client in full WARP mode. It enables IPv4/IPv6 forwarding and uses an nftables `inet` NAT table to MASQUERADE both address families from `eth0` to `CloudflareWARP`. The nftables `inet` NAT feature requires Linux kernel 5.2 or newer. This is a routed gateway, not Cloudflare's desktop-only Local Proxy mode.
 
 GOST SOCKS5 is disabled by default because the main service is an L3 gateway. To expose an additional unauthenticated SOCKS5 listener on the macvlan address, set:
 
@@ -41,7 +43,7 @@ WARP_GATEWAY_GOST_ENABLE=1
 WARP_GATEWAY_SOCKS_PORT=1080
 ~~~
 
-Then recreate the service. The SOCKS listener binds to `0.0.0.0` inside the container and is reachable as `192.168.1.250:1080` from the LAN.
+Then recreate the service. The GOST wildcard listener binds on IPv4 and IPv6; it is reachable as `192.168.1.250:1080` and `[fd42:4242:2189:ac::250]:1080` from the LAN.
 
 ## 3. Xray-core gateway
 
@@ -67,7 +69,7 @@ curl https://cloudflare.com/cdn-cgi/trace
 
 For Xray, use `192.168.1.251` instead. Restore the original gateway after the test. For permanent deployment, prefer a router static route or policy-based routing rule for a selected client/subnet before changing the whole LAN's DHCP default gateway. Keep a fallback path in case the WARP tunnel disconnects.
 
-Verify that the response contains `warp=on` or `warp=plus`. Also verify IPv4 and IPv6 separately; IPv6 gateway operation depends on upstream IPv6 support and firewall/NAT behavior.
+Verify the two address families separately. For example, from a Linux LAN client, route both families through the official gateway (or substitute the Xray gateway addresses):\n\n~~~bash\nsudo ip route replace default via 192.168.1.250\nsudo ip -6 route replace default via fd42:4242:2189:ac::250 dev eth0\ncurl -4 https://cloudflare.com/cdn-cgi/trace\ncurl -6 https://cloudflare.com/cdn-cgi/trace\n~~~\n\nFor Xray, use `192.168.1.251` and `fd42:4242:2189:ac::251`. The WARP profile must provide IPv6 tunnel addressing/routing. The upstream LAN must also route the ULA or global prefix correctly; IPv6 forwarding settings alone do not create an upstream route.
 
 ## 5. Security and operational notes
 
@@ -75,7 +77,7 @@ Verify that the response contains `warp=on` or `warp=plus`. Also verify IPv4 and
 - A macvlan network consumes an address and a unique MAC address per container. Ensure the switch/router accepts multiple MAC addresses on the parent port.
 - Docker macvlan is Linux-only and may be blocked by cloud providers or managed switches.
 - macvlan containers generally cannot be reached directly from the Docker host through the parent interface. This is a Linux/macvlan behavior, not a WARP issue.
-- The forwarding/NAT rules are installed in the container's network namespace. They do not enable IP forwarding on the Docker host itself.
+- The forwarding/NAT rules are installed in the container's network namespace. They do not enable IP forwarding on the Docker host itself. The Docker daemon and the host IPv6 stack must already support IPv6; see [docker-ipv6.md](docker-ipv6.md).
 - Cloudflare's WARP client applies its own routes and firewall rules. CI can validate image/configuration and Compose syntax, but cannot prove that every kernel, firewall and Cloudflare client policy will forward third-party LAN packets. Test from a separate LAN device before relying on the gateway.
 - The official-client gateway uses its own `./data-gateway` registration directory. Never share registration state between containers.
 - For multiple SOCKS5 egresses, use [official multi-client mode](proxy-mode.md#multiple-independent-official-client-socks5-exits) or [Xray multi-profile mode](xray-multi-ip.md); do not scale the single-profile TUN gateway for that use case.
