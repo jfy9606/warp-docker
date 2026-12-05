@@ -19,7 +19,7 @@ Run official [Cloudflare WARP](https://1.1.1.1/) client in Docker.
 
 ### Build the image
 
-The `GOST_VERSION` and the WARP client version (always the latest from Cloudflare's apt repository) are selected at build time:
+The `GOST_VERSION` and headless Cloudflare `cloudflare-mesh` package version (always the latest from Cloudflare's apt repository) are selected at build time:
 
 ```bash
 docker build --build-arg GOST_VERSION=3.3.3 -t warp-docker:latest .
