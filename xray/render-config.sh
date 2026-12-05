@@ -173,7 +173,7 @@ for file in "${profiles[@]}"; do
     tags+=("$tag")
     outbounds="$(jq -c --argjson item "$outbound" '. + [$item]' <<<"$outbounds")"
 
-    inbound_tag="socks-$safe_name"
+    inbound_tag="socks-$tag"
     inbound="$(jq -n --arg tag "$inbound_tag" --arg listen "$SOCKS_LISTEN" --argjson port "$port" '
       {tag:$tag,listen:$listen,port:$port,protocol:"socks",settings:{auth:"noauth",udp:true,ip:"127.0.0.1"}}')"
     inbounds="$(jq -c --argjson item "$inbound" '. + [$item]' <<<"$inbounds")"
