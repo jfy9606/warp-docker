@@ -35,7 +35,7 @@ chmod 600 profiles-xray/masque/home.json
 
 Repeat with a different JSON path for each MASQUE identity. Usque's JSON contains confidential registration material (including the private key, access token and license fields); protect the file and never commit it.
 
-## 4. Start Xray and verify each SOCKS5 port
+## 4. Multi-profile SOCKS5 mode
 
 ~~~bash
 docker compose -f docker-compose.xray.yml up -d
@@ -45,23 +45,26 @@ curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname 127.0.0.1:1081 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-The renderer sorts profile file paths and allocates consecutive ports starting at XRAY_SOCKS_BASE_PORT. It logs each mapping, for example:
+The renderer sorts profile file paths and allocates consecutive ports starting at XRAY_SOCKS_BASE_PORT. The default listener is `0.0.0.0`; the example ports above use loopback as the client destination, but the same listener is reachable on the host's LAN addresses. The listeners have no authentication by default. Restrict access with firewall rules before exposing them to untrusted clients.
 
-~~~text
-[xray] Imported /profiles/masque/home.json -> SOCKS5 127.0.0.1:1080 (masque-home)
-[xray] Imported /profiles/wireguard/home.conf -> SOCKS5 127.0.0.1:1081 (wg-home)
+## 5. Single-profile TUN gateway mode
+
+For L3 forwarding through one profile, create the external macvlan network and use [gateway-macvlan.md](gateway-macvlan.md):
+
+~~~bash
+docker compose -f docker-compose.xray-gateway.yml up -d --build
 ~~~
 
-The exact port assigned to a profile depends on all imported filenames, so check the container log after adding or removing profiles.
+Set `XRAY_TUN_PROFILE` to the tag generated from the filename (for example `wg-home` for `wireguard/home.conf`, or `masque-home` for `masque/home.json`). If omitted, the first profile in sorted path order is selected. Gateway mode loads exactly one matching profile, enables the Xray TUN inbound, and disables the SOCKS inbound unless `XRAY_GATEWAY_SOCKS_ENABLE=1` is set.
 
 ## Profile formats and compatibility
 
-- WGCF output is a WireGuard INI profile. Xray imports the Interface private key and addresses plus the Peer public key, endpoint, allowed IPs and keepalive into its wireguard outbound.
-- Usque output includes a P-256 ECDSA private key, Cloudflare edge public key, and assigned IPv4/IPv6 addresses. Xray imports these into streamSettings.method=masque and masqueSettings.warp.
-- The default MASQUE mode is HTTP/3 (XRAY_MASQUE_ALPN=h3) via Usque's endpoint_v4 and endpoint_pub_key values.
-- To use HTTP/2, set XRAY_MASQUE_ALPN=h2 and add endpoint_h2_pub_key to the JSON. Obtain the H2 edge certificate public key for the configured endpoint, then store the PEM value as endpoint_h2_pub_key. Do not copy endpoint_pub_key unless it has been verified to match the H2 endpoint.
+- WGCF output is a WireGuard INI profile. The importer maps the Interface private key and addresses plus the Peer public key, endpoint, allowed IPs and keepalive into Xray's native wireguard outbound.
+- Usque output includes a P-256 ECDSA private key, Cloudflare edge public key, and assigned IPv4/IPv6 addresses. The importer maps these into Xray's native MASQUE outbound.
+- The default MASQUE mode is HTTP/3 (`XRAY_MASQUE_ALPN=h3`) via Usque's `endpoint_v4` and `endpoint_pub_key` values.
+- To use HTTP/2, set `XRAY_MASQUE_ALPN=h2` and add `endpoint_h2_pub_key` to the JSON. Obtain the H2 edge certificate public key for the configured endpoint, then store the PEM value as `endpoint_h2_pub_key`. Do not copy `endpoint_pub_key` unless it has been verified to match the H2 endpoint.
 - WGCF's WireGuard private key cannot be used for MASQUE. Usque's P-256 key cannot be used for WireGuard.
 
 ## File security
 
-Keep profiles-xray/.state/, profiles-xray/wireguard/*.conf and profiles-xray/masque/*.json out of Git. The repository .gitignore excludes them by default. Back up these files securely if you need to preserve the WARP registrations.
+Keep `profiles-xray/.state/`, `profiles-xray/wireguard/*.conf` and `profiles-xray/masque/*.json` out of Git. The repository .gitignore excludes them by default. Back up these files securely if you need to preserve the WARP registrations.
