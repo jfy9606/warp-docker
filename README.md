@@ -37,7 +37,7 @@ docker compose up -d --build
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-The default listener binds to `0.0.0.0:1080` on the host. It uses GOST as the client-facing SOCKS5 server; its outbound connections are routed by the official Linux WARP client running in full WARP mode inside the container's own network namespace.
+The default listener is published on all host IPv4 and IPv6 addresses at port 1080 (the Compose mapping omits a host bind address). It uses GOST as the client-facing SOCKS5 server; its outbound connections are routed by the official Linux WARP client running in full WARP mode inside the container's own network namespace.
 
 Cloudflare currently documents its built-in **Local Proxy** mode as a desktop-client feature, not a supported Linux CLI mode. This project does not invoke `warp-cli mode proxy`; GOST provides the SOCKS5 facade.
 
