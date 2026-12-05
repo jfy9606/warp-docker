@@ -51,7 +51,7 @@ Do not set this blindly on a host using static IPv6 or PPPoE; preserve the host'
 
 The official single-client and official multi-client Compose projects enable IPv6 on their user-defined default bridge network.
 
-- Host ports are published to `0.0.0.0`. With Docker IPv6 enabled, Docker documents this as a binding to IPv4 and IPv6 host addresses.
+- Host ports are published without an explicit host IP (`1080:1080`). With Docker IPv6 enabled, Docker publishes to both host IPv4 and IPv6 addresses. Do not write `0.0.0.0:1080:1080` if IPv6 host access is required; an explicit IPv4 host address restricts the publication to IPv4.
 - GOST's default address is `socks5://:PORT`, the wildcard listener, so it accepts both families.
 - The multi-client deployment retains one port per official client.
 
