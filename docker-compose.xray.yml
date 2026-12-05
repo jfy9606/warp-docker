@@ -1,7 +1,7 @@
 # xray multi-IP mode: one container, N SOCKS5 ports, each backed by its
 # own WARP registration (independent egress IP).
 #
-#   cp .env.example .env        # adjust XRAY_PORTS etc. (see env.example)
+#   cp .env.example .env        # adjust XRAY_PORTS etc. (see .env.example)
 #   docker compose -f docker-compose.xray.yml up -d --build
 #
 # Check each exit:
