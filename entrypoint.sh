@@ -5,7 +5,7 @@ WARP_MODE="${WARP_MODE:-socks5}"
 WARP_SLEEP="${WARP_SLEEP:-2}"
 SOCKS_PORT="${SOCKS_PORT:-1080}"
 GOST_ENABLE="${GOST_ENABLE:-1}"
-GOST_LISTEN_ADDR="${GOST_LISTEN_ADDR:-0.0.0.0}"
+GOST_LISTEN_ADDR="${GOST_LISTEN_ADDR:-}"
 WARP_LAN_INTERFACE="${WARP_LAN_INTERFACE:-eth0}"
 
 # "proxy" is retained as a backwards-compatible alias. This is an application
@@ -41,7 +41,6 @@ if [[ "$WARP_MODE" == "gateway" && -z "${WARP_ENABLE_NAT:-}" ]]; then
     WARP_ENABLE_NAT=1
 fi
 
-# Create a TUN device when the runtime has not passed one through.
 if [[ ! -e /dev/net/tun ]]; then
     sudo mkdir -p /dev/net
     sudo mknod /dev/net/tun c 10 200
@@ -69,9 +68,6 @@ fi
 warp-cli --accept-tos tunnel protocol set MASQUE \
     || echo "[WARN] Cloudflare policy prevented changing the tunnel protocol; keeping the enforced protocol."
 
-# Cloudflare's Linux client runs full-device WARP mode. In SOCKS5 mode GOST
-# provides the client-facing proxy; in gateway mode the WARP TUN interface
-# forwards routed LAN traffic from this container's macvlan address.
 warp-cli --accept-tos mode warp
 warp-cli --accept-tos connect
 sleep "$WARP_SLEEP"
@@ -102,7 +98,7 @@ add_nft_rule_once() {
 }
 
 configure_warp_gateway() {
-    echo "[GATEWAY] Enabling forwarding/NAT from $WARP_LAN_INTERFACE to CloudflareWARP."
+    echo "[GATEWAY] Enabling dual-stack forwarding/NAT from $WARP_LAN_INTERFACE to CloudflareWARP."
 
     if ! command -v nft >/dev/null 2>&1 || ! command -v ip >/dev/null 2>&1; then
         echo "[FATAL] gateway mode requires nftables and iproute2." >&2
@@ -125,10 +121,12 @@ configure_warp_gateway() {
         return 1
     fi
 
-    ensure_nft_table ip warp_docker_nat
-    ensure_nft_chain ip warp_docker_nat postrouting \
+    # inet-family NAT applies the same MASQUERADE rule to both IPv4 and IPv6.
+    # This requires Linux kernel 5.2+ (NAT support in inet-family tables).
+    ensure_nft_table inet warp_docker_nat
+    ensure_nft_chain inet warp_docker_nat postrouting \
         '{ type nat hook postrouting priority srcnat; policy accept; }'
-    add_nft_rule_once ip warp_docker_nat postrouting 'oifname "CloudflareWARP" masquerade' \
+    add_nft_rule_once inet warp_docker_nat postrouting 'oifname "CloudflareWARP" masquerade' \
         oifname CloudflareWARP masquerade
 
     ensure_nft_table inet warp_docker_forward
@@ -145,17 +143,6 @@ configure_warp_gateway() {
     add_nft_rule_once inet warp_docker_forward forward \
         'tcp flags syn tcp option maxseg size set rt mtu' \
         tcp flags syn tcp option maxseg size set rt mtu
-
-    # IPv6 NAT is installed when the host kernel exposes the required nftables
-    # NAT support. IPv4 gateway operation remains available without it.
-    if ensure_nft_table ip6 warp_docker_nat 2>/dev/null; then
-        ensure_nft_chain ip6 warp_docker_nat postrouting \
-            '{ type nat hook postrouting priority srcnat; policy accept; }' 2>/dev/null || true
-        add_nft_rule_once ip6 warp_docker_nat postrouting 'oifname "CloudflareWARP" masquerade' \
-            oifname CloudflareWARP masquerade 2>/dev/null || true
-    else
-        echo "[WARN] IPv6 NAT is unavailable; IPv6 forwarding may not work."
-    fi
 }
 
 if [[ -n "${WARP_ENABLE_NAT:-}" ]]; then
@@ -178,9 +165,17 @@ if [[ "$GOST_ENABLE" == "1" ]]; then
         # shellcheck disable=SC2206
         gost_args=( $GOST_ARGS )
     else
-        gost_args=( -L "socks5://$GOST_LISTEN_ADDR:$SOCKS_PORT" )
+        if [[ -z "$GOST_LISTEN_ADDR" ]]; then
+            # GOST's ":PORT" wildcard listener uses the default dual-stack TCP socket.
+            GOST_ADDRESS=":$SOCKS_PORT"
+        elif [[ "$GOST_LISTEN_ADDR" == *:* ]]; then
+            GOST_ADDRESS="[$GOST_LISTEN_ADDR]:$SOCKS_PORT"
+        else
+            GOST_ADDRESS="$GOST_LISTEN_ADDR:$SOCKS_PORT"
+        fi
+        gost_args=( -L "socks5://$GOST_ADDRESS" )
     fi
-    echo "[GOST] Starting SOCKS5 on $GOST_LISTEN_ADDR:$SOCKS_PORT."
+    echo "[GOST] Starting SOCKS5 listener on ${GOST_LISTEN_ADDR:-dual-stack wildcard}:$SOCKS_PORT."
     exec gost "${gost_args[@]}"
 fi
 
