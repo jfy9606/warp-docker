@@ -22,7 +22,6 @@ x-warp-common: &warp-common
     WARP_MODE: proxy
     WARP_SLEEP: 2
     GOST_ARGS: ""
-  command: []
 
 services:
   warp-1:
