@@ -17,12 +17,13 @@ x-warp-common: &warp-common
     - NET_ADMIN
   sysctls:
     - net.ipv6.conf.all.disable_ipv6=0
+    - net.ipv6.conf.default.disable_ipv6=0
     - net.ipv4.conf.all.src_valid_mark=1
   environment:
     WARP_MODE: socks5
     WARP_SLEEP: 2
     GOST_ENABLE: "1"
-    GOST_LISTEN_ADDR: 0.0.0.0
+    GOST_LISTEN_ADDR: ""
     GOST_ARGS: ""
 
 services:
@@ -36,7 +37,7 @@ services:
       WARP_SLEEP: 2
       SOCKS_PORT: 1080
       GOST_ENABLE: "1"
-      GOST_LISTEN_ADDR: 0.0.0.0
+      GOST_LISTEN_ADDR: ""
       GOST_ARGS: ""
       WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
       WARP_IP_ROTATE_INTERVAL: ${WARP_IP_ROTATE_INTERVAL:-}
@@ -53,9 +54,13 @@ services:
       WARP_SLEEP: 2
       SOCKS_PORT: 1081
       GOST_ENABLE: "1"
-      GOST_LISTEN_ADDR: 0.0.0.0
+      GOST_LISTEN_ADDR: ""
       GOST_ARGS: ""
       WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
       WARP_IP_ROTATE_INTERVAL: ${WARP_IP_ROTATE_INTERVAL:-}
     volumes:
       - ./data/warp-2:/var/lib/cloudflare-warp
+
+networks:
+  default:
+    enable_ipv6: true
