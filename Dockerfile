@@ -60,8 +60,10 @@ RUN mkdir -p /home/warp/.local/share/warp && \
     echo -n 'yes' > /home/warp/.local/share/warp/accepted-tos.txt
 
 ENV GOST_ARGS=
+# Empty host in socks5://:PORT asks Go to bind the wildcard address,
+# enabling dual-stack IPv4+IPv6 listening on Linux.
+ENV GOST_LISTEN_ADDR=
 ENV GOST_ENABLE=1
-ENV GOST_LISTEN_ADDR=0.0.0.0
 ENV WARP_MODE=socks5
 ENV SOCKS_PORT=1080
 ENV WARP_SLEEP=2
