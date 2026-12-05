@@ -5,10 +5,6 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
-    directory: /singbox
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
     directory: /xray
     schedule:
       interval: weekly
