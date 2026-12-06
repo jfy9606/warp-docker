@@ -26,7 +26,7 @@ Restarting Docker can stop/recreate running containers, so schedule this during 
 
 ## 2. Enable host IPv6 forwarding
 
-For gateway deployments, the host must have IPv6 enabled and the kernel must permit forwarding. On a Linux host, create `/etc/sysctl.d/90-warp-docker-ipv6.conf`:
+For gateway deployments and bridge networks using native routed GUA mode, the host must have IPv6 enabled and the kernel must permit forwarding. On a Linux host, create `/etc/sysctl.d/90-warp-docker-ipv6.conf`:
 
 ~~~ini
 net.ipv6.conf.all.forwarding=1
@@ -49,11 +49,43 @@ Do not set this blindly on a host using static IPv6 or PPPoE; preserve the host'
 
 ## 3. Bridge-network SOCKS5 modes
 
-The official single-client and official multi-client Compose projects enable IPv6 on their user-defined default bridge network.
+The official single-client and official multi-client Compose projects use an IPv6-enabled user-defined bridge with an explicit IPv6 subnet. Configure it in `.env`:
 
-- Host ports are published without an explicit host IP (`1080:1080`). With Docker IPv6 enabled, Docker publishes to both host IPv4 and IPv6 addresses. Do not write `0.0.0.0:1080:1080` if IPv6 host access is required; an explicit IPv4 host address restricts the publication to IPv4.
-- GOST's default address is `socks5://:PORT`, the wildcard listener, so it accepts both families.
-- The multi-client deployment retains one port per official client.
+~~~dotenv
+# Default example: private ULA with Docker IPv6 NAT
+WARP_DOCKER_IPV6_SUBNET=fd42:4242:2189:ad::/64
+WARP_DOCKER_IPV6_GATEWAY_MODE=nat
+~~~
+
+The subnet is configurable so Docker does not have to guess an IPv6 pool. Choose a prefix that does not overlap any LAN, VPN, macvlan, other Docker network or routed prefix.
+
+### Native GUA routing (no NAT66)
+
+To give the containers globally routable IPv6 addresses, use a dedicated /64 from a prefix routed to your site (normally a prefix delegated by the ISP):
+
+~~~dotenv
+WARP_DOCKER_IPV6_SUBNET=<dedicated-GUA-/64>
+WARP_DOCKER_IPV6_GATEWAY_MODE=routed
+~~~
+
+This uses Docker bridge gateway mode `routed` for IPv6 while leaving IPv4 in its normal NAT mode. IPv6 packets leave the container with its own GUA source address; Docker does not perform IPv6 masquerading. This option requires Docker Engine 27.0 or newer.
+
+A routed GUA setup requires all of the following:
+
+1. The selected /64 must be part of a prefix routed to your site and must be separate from the /64 already used by the host's physical LAN. Do not reuse the host's current on-link /64. If the ISP delegates only one /64 and it is already used by the LAN, obtain an additional or larger delegated prefix; do not split a SLAAC /64 into smaller LAN subnets.
+2. The LAN router must have a route for the Docker /64 via the Docker host's GUA on the LAN. For example, on the router: `ip -6 route replace <docker-gua-prefix>/64 via <docker-host-lan-gua>`. Make that route persistent using the router's network configuration.
+3. IPv6 forwarding must be enabled on the Docker host, and its firewall must permit forwarding between the Docker bridge and the upstream interface. If the host learns its default route using Router Advertisements, preserve RA acceptance as described in section 2.
+4. The upstream router/firewall must allow the delegated prefix and the required outbound traffic.
+
+In routed mode, published IPv6 ports are reached directly on each container's GUA and container port. The existing `1080:1080` / `1081:1081` mappings continue to publish the IPv4 host ports; the IPv6 side uses the container's own address, such as `[<warp-container-gua>]:1080`, not the Docker host's GUA and host port. Docker still installs filtering for published container ports. Restrict IPv6 access with the host/router firewall.
+
+> **Security:** GOST SOCKS5 is unauthenticated by default. A routed GUA can make the proxy globally reachable. Apply an IPv6 source allowlist or configure SOCKS authentication before enabling routed GUA on an Internet-reachable prefix.
+
+### NAT mode
+
+The default `nat` mode keeps IPv6 masquerading/port publishing through host addresses. It is suitable for the sample ULA subnet, and can also be used with a GUA subnet when host-address source NAT is desired instead of direct container addressing.
+
+The host ports are published without an explicit host IP, and GOST listens on `socks5://:PORT` (dual-stack wildcard). The multi-client deployment retains one port per official client.
 
 Test the single-client proxy over IPv4 and IPv6 from the Docker host:
 
@@ -62,7 +94,11 @@ curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace
 ~~~
 
-An IPv6 address on the Docker bridge does not create upstream IPv6 connectivity if the Docker host itself has no working IPv6 route.
+For routed GUA mode, also test directly against the container's GUA from a LAN client:
+
+~~~bash
+curl --socks5-hostname '[<warp-container-gua>]:1080' https://cloudflare.com/cdn-cgi/trace
+~~~
 
 ## 4. Xray multi-profile SOCKS5 mode
 
