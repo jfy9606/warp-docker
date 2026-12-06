@@ -1,5 +1,5 @@
 # Default one-client official WARP + GOST SOCKS5 deployment.
-# The project bridge is dual-stack when Docker daemon IPv6 is enabled.
+# The project bridge is IPv4-only by default; opt in with docker-compose.ipv6.yml.
 
 services:
   warp:
@@ -37,9 +37,4 @@ services:
 
 networks:
   default:
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: ${WARP_DOCKER_IPV6_SUBNET:-fd42:4242:2189:ad::/64}
-    driver_opts:
-      com.docker.network.bridge.gateway_mode_ipv6: "${WARP_DOCKER_IPV6_GATEWAY_MODE:-nat}"
+    driver: bridge
