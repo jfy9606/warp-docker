@@ -15,7 +15,7 @@ Use the simple Compose file for a single official-client SOCKS5 endpoint. The de
 
 ## IPv6 / dual-stack networking
 
-All deployment styles support IPv4 and IPv6. The official-client bridge projects use a configurable IPv6 subnet (`WARP_DOCKER_IPV6_SUBNET`). By default they use the sample ULA prefix with IPv6 NAT; set a dedicated ISP-delegated GUA /64 and `WARP_DOCKER_IPV6_GATEWAY_MODE=routed` for native routed IPv6 without NAT66. Routed mode requires a return route on the LAN router via the Docker host, IPv6 forwarding, and Docker Engine 27.0 or newer. Xray SOCKS inbounds use `::`, which accepts IPv6 and IPv4. The macvlan gateway deployments also accept GUA addresses when their external network and upstream LAN routing are configured with a valid GUA prefix.
+All deployment styles support IPv4 and IPv6. The official-client bridge projects use a configurable IPv6 subnet (`WARP_DOCKER_IPV6_SUBNET`). By default they use the sample ULA prefix with IPv6 NAT; set a dedicated ISP-delegated GUA /64 and `WARP_DOCKER_IPV6_GATEWAY_MODE=routed` for native routed IPv6 without NAT66. Routed mode requires a return route on the LAN router via the Docker host, IPv6 forwarding, and Docker Engine 28.0 or newer for reliable remote routed-GUA access. Xray SOCKS inbounds use `::`, which accepts IPv6 and IPv4. The macvlan gateway deployments also accept GUA addresses when their external network and upstream LAN routing are configured with a valid GUA prefix.
 
 Enable IPv6 in the Linux Docker daemon before starting the Compose projects. For GUA routing requirements, host sysctls, macvlan network creation and verification commands, see [Docker IPv6 setup](docs/docker-ipv6.md).
 
