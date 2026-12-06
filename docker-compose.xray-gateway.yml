@@ -1,5 +1,5 @@
-# Single WGCF/Usque profile as a dual-stack L3 gateway.
-# Create the external dual-stack macvlan network before starting this project.
+# Single WGCF/Usque profile as an IPv4-only or dual-stack L3 gateway.
+# The external macvlan network must have an IPv4 subnet; its IPv6 subnet is optional.
 
 services:
   xray-gateway:
@@ -39,7 +39,7 @@ services:
     networks:
       warp-lan:
         ipv4_address: ${XRAY_GATEWAY_IPV4:-192.168.1.251}
-        ipv6_address: ${XRAY_GATEWAY_IPV6:-fd42:4242:2189:ac::251}
+        ipv6_address: ${XRAY_GATEWAY_IPV6:-}
 
 networks:
   warp-lan:
