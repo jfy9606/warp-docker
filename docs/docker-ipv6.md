@@ -118,9 +118,19 @@ For actual IPv6 WARP egress, the selected imported profile must provide IPv6 tun
 
 The inbound socket being dual-stack does not make an IPv4-only WARP profile capable of carrying IPv6 traffic.
 
-## 5. Dual-stack macvlan gateway modes
+## 5. IPv4-only and dual-stack macvlan gateway modes
 
-Both gateway Compose files attach to an external macvlan network. Create that network with both address families. Replace the sample addresses/subnets and `eno1` with values from the actual LAN:
+Both gateway Compose files attach to an external macvlan network and require a user-defined IPv4 subnet for their static IPv4 addresses. IPv6 is optional. For an IPv4-only LAN, create the network without `--ipv6` and omit the gateway IPv6 variables from `.env`:
+
+~~~bash
+docker network create -d macvlan \
+  --subnet=192.168.1.0/24 \
+  --gateway=192.168.1.1 \
+  -o parent=eno1 \
+  warp-macvlan
+~~~
+
+For dual-stack, add an IPv6 subnet and gateway. Replace the sample prefix and `eno1` with values routed on the actual LAN:
 
 ~~~bash
 docker network create -d macvlan --ipv6 \
@@ -131,6 +141,8 @@ docker network create -d macvlan --ipv6 \
   -o parent=eno1 \
   warp-macvlan
 ~~~
+
+When using the dual-stack network, set `WARP_GATEWAY_IPV6` and/or `XRAY_GATEWAY_IPV6` to an unused IPv6 address within that subnet. Leave those variables unset/commented for IPv4-only operation; the Compose files then omit the static IPv6 endpoint address.
 
 The example uses these reserved addresses:
 
