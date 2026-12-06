@@ -68,7 +68,7 @@ WARP_DOCKER_IPV6_SUBNET=<dedicated-GUA-/64>
 WARP_DOCKER_IPV6_GATEWAY_MODE=routed
 ~~~
 
-This uses Docker bridge gateway mode `routed` for IPv6 while leaving IPv4 in its normal NAT mode. IPv6 packets leave the container with its own GUA source address; Docker does not perform IPv6 masquerading. This option requires Docker Engine 27.0 or newer.
+This uses Docker bridge gateway mode `routed` for IPv6 while leaving IPv4 in its normal NAT mode. IPv6 packets leave the container with its own GUA source address; Docker does not perform IPv6 masquerading. This option requires Docker Engine 27.0 or newer; use Docker Engine 28.0 or newer for the documented direct-routing behavior to work consistently for remote hosts and other bridge networks.
 
 A routed GUA setup requires all of the following:
 
