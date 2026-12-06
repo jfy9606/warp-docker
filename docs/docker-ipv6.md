@@ -1,6 +1,6 @@
 # Docker IPv6 / dual-stack setup
 
-This repository expects dual-stack networking (IPv4 + IPv6) for its SOCKS5 and macvlan gateway deployments. IPv6 must be enabled in the Linux Docker Engine and available on the host's network. Setting a container sysctl alone does not enable IPv6 in Docker.
+IPv4-only is the default for the official-client bridge deployments. No IPv6 subnet is allocated unless you explicitly opt in with `docker-compose.ipv6.yml` and provide `WARP_DOCKER_IPV6_SUBNET`. The macvlan gateway deployments also support IPv4-only operation; their IPv6 endpoint addresses are optional. IPv6 must be enabled in the Linux Docker Engine and available on the host's network before enabling a dual-stack deployment. Setting a container sysctl alone does not enable IPv6 in Docker.
 
 ## 1. Enable IPv6 in the Docker daemon
 
@@ -13,7 +13,7 @@ IPv6 networking is supported by Docker Engine on Linux hosts. Merge the followin
 }
 ~~~
 
-The `fixed-cidr-v6` value configures the default `docker0` bridge. Replace the example ULA prefix with a prefix that does not overlap any existing LAN, VPN, container or routed network. User-defined Compose bridge networks use their own IPAM allocation; this repository explicitly enables IPv6 on the default bridge network for the official-client SOCKS deployments.
+The `fixed-cidr-v6` value configures the default `docker0` bridge. Replace the example ULA prefix with a prefix that does not overlap any existing LAN, VPN, container or routed network. User-defined Compose bridge networks use their own IPAM allocation. This repository leaves the official-client bridge IPv4-only by default; the optional Compose override enables IPv6 on that bridge when requested.
 
 Restart Docker after editing the daemon configuration:
 
@@ -49,15 +49,22 @@ Do not set this blindly on a host using static IPv6 or PPPoE; preserve the host'
 
 ## 3. Bridge-network SOCKS5 modes
 
-The official single-client and official multi-client Compose projects use an IPv6-enabled user-defined bridge with an explicit IPv6 subnet. Configure it in `.env`:
+The official single-client and official multi-client Compose projects use an IPv4-only bridge by default. To opt in to dual-stack, set an explicit IPv6 subnet in `.env` and add the IPv6 override file:
 
 ~~~dotenv
-# Default example: private ULA with Docker IPv6 NAT
-WARP_DOCKER_IPV6_SUBNET=fd42:4242:2189:ad::/64
+WARP_DOCKER_IPV6_SUBNET=<your-non-overlapping-IPv6-/64>
 WARP_DOCKER_IPV6_GATEWAY_MODE=nat
 ~~~
 
-The subnet is configurable so Docker does not have to guess an IPv6 pool. Choose a prefix that does not overlap any LAN, VPN, macvlan, other Docker network or routed prefix.
+Start either deployment with both Compose files:
+
+~~~bash
+docker compose -f docker-compose.yml -f docker-compose.ipv6.yml up -d --build
+# or
+docker compose -f docker-compose.official-multi.yml -f docker-compose.ipv6.yml up -d --build
+~~~
+
+The override requires `WARP_DOCKER_IPV6_SUBNET`; it has no implicit ULA or GUA fallback. Choose a prefix that does not overlap any LAN, VPN, macvlan, other Docker network or routed prefix. Use a private ULA that you select yourself for NAT mode, or a dedicated routed GUA /64 for native IPv6 routing.
 
 ### Native GUA routing (no NAT66)
 
