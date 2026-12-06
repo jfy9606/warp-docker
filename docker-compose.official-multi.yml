@@ -1,5 +1,6 @@
 # Multiple independent official Cloudflare WARP egress proxies.
 # The project bridge is IPv4-only by default; opt in with docker-compose.ipv6.yml.
+# The project bridge is IPv4-only by default; opt in with docker-compose.ipv6.yml.
 # Each service has its own network namespace, registration state, MASQUE tunnel,
 # GOST listener and SOCKS5 host port. Add more services to scale beyond two.
 
