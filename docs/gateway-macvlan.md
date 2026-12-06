@@ -13,7 +13,25 @@ Both require a Linux Docker host and a macvlan network attached to the LAN-facin
 
 ## 1. Create the external macvlan network
 
-Replace the interface, subnet and gateway with values from your LAN. For a tagged VLAN, use the VLAN interface (for example `eno1.100`) as the parent.
+The external network must have a user-defined IPv4 subnet because both gateway containers use a static IPv4 address. IPv6 is optional: the Compose files only request a static IPv6 address when the corresponding `.env` variable is set.
+
+### IPv4-only network
+
+For an IPv4-only LAN, create the network without `--ipv6` and without an IPv6 subnet/gateway:
+
+~~~bash
+docker network create -d macvlan \
+  --subnet=192.168.1.0/24 \
+  --gateway=192.168.1.1 \
+  -o parent=eno1 \
+  warp-macvlan
+~~~
+
+Leave `WARP_GATEWAY_IPV6` and `XRAY_GATEWAY_IPV6` unset or commented out in `.env`. Compose then omits the static IPv6 endpoint address, so the IPv4-only external network is valid.
+
+### Dual-stack network
+
+For a dual-stack LAN, use a valid IPv6 prefix routed on your LAN. The example below uses ULA; a delegated GUA prefix is also valid when the upstream router routes it correctly:
 
 ~~~bash
 docker network create -d macvlan --ipv6 \
@@ -25,8 +43,10 @@ docker network create -d macvlan --ipv6 \
   warp-macvlan
 ~~~
 
-Reserve both address families in DHCP/IPAM so no other device can claim them. The examples use `192.168.1.250` / `fd42:4242:2189:ac::250` for the official client and `192.168.1.251` / `fd42:4242:2189:ac::251` for Xray. Set `WARP_MACVLAN_NETWORK`, `WARP_GATEWAY_IPV4`, `WARP_GATEWAY_IPV6`, `XRAY_GATEWAY_IPV4`, and `XRAY_GATEWAY_IPV6` in `.env` when using different values. The ULA subnet in this example is for illustration; use an IPv6 prefix that is valid and routed on your LAN.
+Set `WARP_GATEWAY_IPV6` and/or `XRAY_GATEWAY_IPV6` in `.env` to an unused address inside that IPv6 subnet. The examples use `192.168.1.250` / `fd42:4242:2189:ac::250` for the official client and `192.168.1.251` / `fd42:4242:2189:ac::251` for Xray. Set `WARP_MACVLAN_NETWORK`, `WARP_GATEWAY_IPV4`, and `XRAY_GATEWAY_IPV4` to match your environment. Reserve static addresses so they cannot be handed to another LAN device.
 
+Replace `eno1`, the subnets and gateways with values from your LAN. For a tagged VLAN, use the VLAN interface (for example `eno1.100`) as the parent.
+ 
 ## 2. Official Cloudflare client gateway
 
 ~~~bash
