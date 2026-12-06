@@ -43,6 +43,8 @@ jobs:
           docker compose -f docker-compose.official-multi.yml config --format json | jq -e '[.services["warp-1"].ports[0].host_ip // "", .services["warp-2"].ports[0].host_ip // ""] | all(. == "")'
           docker compose --env-file .env.example -f docker-compose.official-gateway.yml config --format json | jq -e '.services["warp-gateway"].networks["warp-lan"].ipv6_address == "fd42:4242:2189:ac::250"'
           docker compose --env-file .env.example -f docker-compose.xray-gateway.yml config --format json | jq -e '.services["xray-gateway"].networks["warp-lan"].ipv6_address == "fd42:4242:2189:ac::251"'
+          env -u WARP_GATEWAY_IPV6 docker compose --env-file /dev/null -f docker-compose.official-gateway.yml config --format json | jq -e '.services["warp-gateway"].networks["warp-lan"].ipv4_address == "192.168.1.250" and ((.services["warp-gateway"].networks["warp-lan"].ipv6_address // "") == "")'
+          env -u XRAY_GATEWAY_IPV6 docker compose --env-file /dev/null -f docker-compose.xray-gateway.yml config --format json | jq -e '.services["xray-gateway"].networks["warp-lan"].ipv4_address == "192.168.1.251" and ((.services["xray-gateway"].networks["warp-lan"].ipv6_address // "") == "")'
 
   xray-profile-test:
     needs: validate
