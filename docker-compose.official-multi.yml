@@ -1,4 +1,5 @@
 # Multiple independent official Cloudflare WARP egress proxies.
+# The project bridge is IPv4-only by default; opt in with docker-compose.ipv6.yml.
 # Each service has its own network namespace, registration state, MASQUE tunnel,
 # GOST listener and SOCKS5 host port. Add more services to scale beyond two.
 
@@ -63,9 +64,4 @@ services:
 
 networks:
   default:
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: ${WARP_DOCKER_IPV6_SUBNET:-fd42:4242:2189:ad::/64}
-    driver_opts:
-      com.docker.network.bridge.gateway_mode_ipv6: "${WARP_DOCKER_IPV6_GATEWAY_MODE:-nat}"
+    driver: bridge
