@@ -64,3 +64,8 @@ services:
 networks:
   default:
     enable_ipv6: true
+    ipam:
+      config:
+        - subnet: ${WARP_DOCKER_IPV6_SUBNET:-fd42:4242:2189:ad::/64}
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv6: "${WARP_DOCKER_IPV6_GATEWAY_MODE:-nat}"
