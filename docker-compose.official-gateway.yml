@@ -1,5 +1,5 @@
-# Single official Cloudflare WARP client as a routed dual-stack LAN gateway.
-# Create the external dual-stack macvlan network before starting this project.
+# Single official Cloudflare WARP client as an IPv4-only or dual-stack LAN gateway.
+# The external macvlan network must have an IPv4 subnet; its IPv6 subnet is optional.
 
 services:
   warp-gateway:
@@ -39,7 +39,7 @@ services:
     networks:
       warp-lan:
         ipv4_address: ${WARP_GATEWAY_IPV4:-192.168.1.250}
-        ipv6_address: ${WARP_GATEWAY_IPV6:-fd42:4242:2189:ac::250}
+        ipv6_address: ${WARP_GATEWAY_IPV6:-}
 
 networks:
   warp-lan:
