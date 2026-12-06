@@ -1,0 +1,12 @@
+# Opt-in dual-stack bridge network for the official WARP SOCKS deployments.
+# Use with docker-compose.yml OR docker-compose.official-multi.yml.
+# WARP_DOCKER_IPV6_SUBNET is intentionally required: no implicit ULA is allocated.
+
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: ${WARP_DOCKER_IPV6_SUBNET:?Set WARP_DOCKER_IPV6_SUBNET to your own non-overlapping IPv6 /64}
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv6: "${WARP_DOCKER_IPV6_GATEWAY_MODE:-nat}"
