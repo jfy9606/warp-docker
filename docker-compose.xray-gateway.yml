@@ -14,7 +14,11 @@ services:
     container_name: warp-xray-gateway
     restart: ${XRAY_RESTART:-always}
     logging:
-      driver: ${WARP_LOG_DRIVER:-none}
+      driver: ${WARP_LOG_DRIVER:-local}
+      options:
+        max-size: "${WARP_LOG_MAX_SIZE:-5m}"
+        max-file: "${WARP_LOG_MAX_FILE:-3}"
+        compress: "true"
     cap_add:
       - NET_ADMIN
     devices:
