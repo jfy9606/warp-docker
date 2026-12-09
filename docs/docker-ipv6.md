@@ -1,6 +1,6 @@
 # Docker IPv6 / dual-stack setup
 
-IPv4-only is the default for the official-client bridge deployments. No IPv6 subnet is allocated unless you explicitly opt in with `docker-compose.ipv6.yml` and provide `WARP_DOCKER_IPV6_SUBNET`. The macvlan gateway deployments also support IPv4-only operation; their IPv6 endpoint addresses are optional. IPv6 must be enabled in the Linux Docker Engine and available on the host's network before enabling a dual-stack deployment. Setting a container sysctl alone does not enable IPv6 in Docker.
+IPv4-only is the default for the official-client bridge deployments. The optional `docker-compose.ipv6.yml` attaches to an external Docker bridge network created by the host-side PD hook. In automatic mode, `WARP_DOCKER_IPV6_SUBNET` may remain empty. The macvlan gateway deployments also support IPv4-only operation; their IPv6 endpoint addresses are optional. IPv6 must be enabled in the Linux Docker Engine and available on the host's network before enabling a dual-stack deployment. Setting a container sysctl alone does not enable IPv6 in Docker.
 
 ## 1. Enable IPv6 in the Docker daemon
 
@@ -49,62 +49,54 @@ Do not set this blindly on a host using static IPv6 or PPPoE; preserve the host'
 
 ## 3. Bridge-network SOCKS5 modes
 
-The official single-client and official multi-client Compose projects use an IPv4-only bridge by default. To opt in to dual-stack, set an explicit IPv6 subnet in `.env` and add the IPv6 override file:
+The official single-client and official multi-client Compose projects are IPv4-only by default. For dynamic GUA, configure the host's DHCPv6-PD client to invoke `scripts/odhcp6c-hook.sh` as its state script. The hook consumes the `PREFIXES` environment variable supplied by odhcp6c; it never infers a routed prefix from a single SLAAC/IA_NA address.
+
+Example for an odhcp6c-based host (adapt the interface and client configuration to your distribution):
+
+~~~sh
+odhcp6c -s /path/to/warp-docker/scripts/odhcp6c-hook.sh <wan-interface>
+~~~
+
+Set the project directory and options in `.env`:
 
 ~~~dotenv
-WARP_DOCKER_IPV6_SUBNET=<your-non-overlapping-IPv6-/64>
-WARP_DOCKER_IPV6_GATEWAY_MODE=nat
+WARP_DOCKER_IPV6_MODE=auto
+WARP_DOCKER_IPV6_SUBNET=
+WARP_DOCKER_IPV6_GATEWAY_MODE=routed
+WARP_DOCKER_IPV6_AUTO_REDEPLOY=1
+WARP_DOCKER_COMPOSE_FILE=docker-compose.yml
 ~~~
 
-Start either deployment with both Compose files:
+The hook selects a /64 from a delegated /62 or larger prefix; a delegated /64 is used as-is. For a larger prefix, `WARP_DOCKER_IPV6_SUBNET_INDEX` selects the /64 index (default 0). It writes the selected subnet to `.env`, creates the external bridge network with `gateway_mode_ipv6=routed`, then recreates the Compose deployment. When PD is withdrawn or unavailable, it removes the optional IPv6 overlay and leaves the deployment IPv4-only. The hook can be tested without redeployment using:
 
-~~~bash
-docker compose -f docker-compose.yml -f docker-compose.ipv6.yml up -d --build
-# or
-docker compose -f docker-compose.official-multi.yml -f docker-compose.ipv6.yml up -d --build
+~~~sh
+PREFIXES="2001:db8:1234:5600::/62,3600,7200" scripts/ipv6-pd-hook.py bound --no-redeploy
 ~~~
 
-The override requires `WARP_DOCKER_IPV6_SUBNET`; it has no implicit ULA or GUA fallback. Choose a prefix that does not overlap any LAN, VPN, macvlan, other Docker network or routed prefix. Use a private ULA that you select yourself for NAT mode, or a dedicated routed GUA /64 for native IPv6 routing.
+For a static deployment, set `WARP_DOCKER_IPV6_MODE=manual`, provide a dedicated routed GUA /64 in `WARP_DOCKER_IPV6_SUBNET`, and create the external network yourself:
+
+~~~sh
+docker network create --driver bridge --ipv6 \
+  --subnet="$WARP_DOCKER_IPV6_SUBNET" \
+  --opt com.docker.network.bridge.gateway_mode_ipv6=routed \
+  "$WARP_DOCKER_IPV6_NETWORK"
+~~~
+
+Then add `-f docker-compose.ipv6.yml` to the Compose command. For the multi-client deployment, use `WARP_DOCKER_COMPOSE_FILE=docker-compose.official-multi.yml` and the matching base Compose file.
+
+**SLAAC-only limitation:** a single GUA address is not a delegated prefix. A /64 advertised on the physical LAN is normally on-link there and cannot safely be reused as a separate Docker bridge subnet without a deliberate NDP-proxy/route design. This implementation does not guess or reuse it. If the ISP supplies only a SLAAC address and no PD, IPv6 remains disabled rather than silently allocating ULA or causing an on-link conflict.
 
 ### Native GUA routing (no NAT66)
 
-To give the containers globally routable IPv6 addresses, use a dedicated /64 from a prefix routed to your site (normally a prefix delegated by the ISP):
+The selected /64 must be routed back to the Docker host. If the ISP/router delegates a larger prefix, make sure the chosen child /64 is routed to the Docker host or is otherwise reachable through the LAN router. Enable IPv6 forwarding and permit forwarding in the host firewall. For direct routing behavior, use Docker Engine 28.0 or newer.
 
-~~~dotenv
-WARP_DOCKER_IPV6_SUBNET=<dedicated-GUA-/64>
-WARP_DOCKER_IPV6_GATEWAY_MODE=routed
-~~~
-
-This uses Docker bridge gateway mode `routed` for IPv6 while leaving IPv4 in its normal NAT mode. IPv6 packets leave the container with its own GUA source address; Docker does not perform IPv6 masquerading. This option requires Docker Engine 27.0 or newer; use Docker Engine 28.0 or newer for the documented direct-routing behavior to work consistently for remote hosts and other bridge networks.
-
-A routed GUA setup requires all of the following:
-
-1. The selected /64 must be part of a prefix routed to your site and must be separate from the /64 already used by the host's physical LAN. Do not reuse the host's current on-link /64. If the ISP delegates only one /64 and it is already used by the LAN, obtain an additional or larger delegated prefix; do not split a SLAAC /64 into smaller LAN subnets.
-2. The LAN router must have a route for the Docker /64 via the Docker host's GUA on the LAN. For example, on the router: `ip -6 route replace <docker-gua-prefix>/64 via <docker-host-lan-gua>`. Make that route persistent using the router's network configuration.
-3. IPv6 forwarding must be enabled on the Docker host, and its firewall must permit forwarding between the Docker bridge and the upstream interface. If the host learns its default route using Router Advertisements, preserve RA acceptance as described in section 2.
-4. The upstream router/firewall must allow the delegated prefix and the required outbound traffic.
-
-In routed mode, published IPv6 ports are reached directly on each container's GUA and container port. The existing `1080:1080` / `1081:1081` mappings continue to publish the IPv4 host ports; the IPv6 side uses the container's own address, such as `[<warp-container-gua>]:1080`, not the Docker host's GUA and host port. Docker still installs filtering for published container ports. Restrict IPv6 access with the host/router firewall.
-
-> **Security:** GOST SOCKS5 is unauthenticated by default. A routed GUA can make the proxy globally reachable. Apply an IPv6 source allowlist or configure SOCKS authentication before enabling routed GUA on an Internet-reachable prefix.
-
-### NAT mode
-
-The default `nat` mode keeps IPv6 masquerading/port publishing through host addresses. It is suitable for the sample ULA subnet, and can also be used with a GUA subnet when host-address source NAT is desired instead of direct container addressing.
-
-The host ports are published without an explicit host IP, and GOST listens on `socks5://:PORT` (dual-stack wildcard). The multi-client deployment retains one port per official client.
+In routed mode, published IPv6 ports are reached directly on each container's GUA and container port. Restrict access with an IPv6 firewall: GOST SOCKS5 is unauthenticated by default.
 
 Test the single-client proxy over IPv4 and IPv6 from the Docker host:
 
 ~~~bash
 curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
 curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace
-~~~
-
-For routed GUA mode, also test directly against the container's GUA from a LAN client:
-
-~~~bash
-curl --socks5-hostname '[<warp-container-gua>]:1080' https://cloudflare.com/cdn-cgi/trace
 ~~~
 
 ## 4. Xray multi-profile SOCKS5 mode
