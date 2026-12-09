@@ -17,6 +17,7 @@ services:
     environment:
       WARP_MODE: gateway
       WARP_SLEEP: ${WARP_SLEEP:-2}
+      DEBUG_ENABLE_QLOG: ${DEBUG_ENABLE_QLOG:-0}
       WARP_ENABLE_NAT: "1"
       WARP_LAN_INTERFACE: eth0
       GOST_ENABLE: ${WARP_GATEWAY_GOST_ENABLE:-0}
