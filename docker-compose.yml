@@ -10,6 +10,8 @@ services:
     image: warp-docker:latest
     container_name: warp
     restart: always
+    logging:
+      driver: ${WARP_LOG_DRIVER:-none}
     device_cgroup_rules:
       - 'c 10:200 rwm'
     ports:
