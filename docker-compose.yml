@@ -12,6 +12,8 @@ services:
     restart: always
     logging:
       driver: ${WARP_LOG_DRIVER:-none}
+    tmpfs:
+      - /var/log/cloudflare-warp:rw,nosuid,nodev,size=16m,mode=1777
     device_cgroup_rules:
       - 'c 10:200 rwm'
     ports:
