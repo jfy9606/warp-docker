@@ -57,6 +57,8 @@ Example for an odhcp6c-based host (adapt the interface and client configuration 
 odhcp6c -s /path/to/warp-docker/scripts/odhcp6c-hook.sh <wan-interface>
 ~~~
 
+Start or enable the DHCPv6-PD client; do not run the IPv6 Compose `up` command while `WARP_DOCKER_IPV6_SUBNET` is still empty. When odhcp6c receives a usable delegated prefix and emits `bound`, the hook writes the prefix and starts Compose automatically. For manual mode, populate a real routed GUA /64 first, then run the Compose command directly.
+
 Set the project directory and options in `.env`:
 
 ~~~dotenv
@@ -67,11 +69,7 @@ WARP_DOCKER_IPV6_AUTO_REDEPLOY=1
 WARP_DOCKER_COMPOSE_FILE=docker-compose.yml
 ~~~
 
-The DHCPv6-PD state hook selects a /64 from a delegated /62 or larger prefix; a delegated /64 is used as-is. For a larger prefix, `WARP_DOCKER_IPV6_SUBNET_INDEX` selects the /64 index (default 0). It writes the selected subnet to `.env`, then runs Compose with the IPv6 overlay. Compose itself creates and manages the bridge with `gateway_mode_ipv6=routed`; do not run `docker network create` manually. On the first `bound` event, the hook starts the deployment. When the prefix changes, it runs Compose down/up so the managed network is recreated. When PD is withdrawn or unavailable, it removes the optional IPv6 overlay and leaves the deployment IPv4-only. Therefore, do not run the IPv6 Compose command before the PD hook has populated `WARP_DOCKER_IPV6_SUBNET`; the hook starts it automatically after receiving a usable prefix. The hook can be tested without redeployment using:
-
-~~~sh
-PREFIXES="2001:db8:1234:5600::/62,3600,7200" scripts/ipv6-pd-hook.py bound --no-redeploy
-~~~
+The DHCPv6-PD state hook selects a /64 from a delegated /62 or larger prefix; a delegated /64 is used as-is. For a larger prefix, `WARP_DOCKER_IPV6_SUBNET_INDEX` selects the /64 index (default 0). It writes the selected subnet to `.env`, then runs Compose with the IPv6 overlay. Compose itself creates and manages the bridge with `gateway_mode_ipv6=routed`; do not run `docker network create` manually. On the first `bound` event, the hook starts the deployment. When the prefix changes, it runs Compose down/up so the managed network is recreated. When PD is withdrawn or unavailable, it removes the optional IPv6 overlay and leaves the deployment IPv4-only. Therefore, do not run the IPv6 Compose command before the PD hook has populated `WARP_DOCKER_IPV6_SUBNET`; the hook starts it automatically after receiving a usable prefix. To test the parser without starting containers, pass the actual `PREFIXES` value currently exported by your DHCPv6-PD client and add `--no-redeploy`. Do not substitute a documentation-only prefix or a made-up GUA into the live `.env`.
 
 For a static deployment, set `WARP_DOCKER_IPV6_MODE=manual` and provide a dedicated routed GUA /64 in `WARP_DOCKER_IPV6_SUBNET`. Compose still creates and manages the network; simply run Compose with the IPv6 overlay. For the multi-client deployment, use `WARP_DOCKER_COMPOSE_FILE=docker-compose.official-multi.yml` and the matching base Compose file.
 
