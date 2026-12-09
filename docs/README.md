@@ -1,6 +1,7 @@
 # Documentation
 
 - [Docker IPv6 / dual-stack setup](docker-ipv6.md)
+- [Runtime logging and storage](logging.md)
 - [Official client + GOST SOCKS5 and gateway modes](proxy-mode.md)
 - [Single-client TUN gateway with macvlan](gateway-macvlan.md)
 - [Xray multi-profile SOCKS5 and single-profile TUN modes](xray-multi-ip.md)
