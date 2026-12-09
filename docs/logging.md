@@ -32,11 +32,13 @@ docker compose up -d --force-recreate
 
 For other deployment files, include the matching `-f` arguments. A logging-driver or rotation change does not retroactively change existing containers; they must be recreated. Docker documents that container logging options take effect when the container is created. See [Configure logging drivers](https://docs.docker.com/engine/logging/configure/).
 
-## Optional: discard logs completely
+Use the retained logs for troubleshooting:
 
-For deployments where logs are not needed at all, set `WARP_LOG_DRIVER=none` and recreate the containers. In that mode, Docker does not retain container stdout/stderr and `docker logs` is unavailable. The default remains `local` so operators can inspect bounded logs when troubleshooting.
+~~~bash
+docker compose logs --tail=100 -f
+~~~
 
-Do not switch to `json-file` without setting both `max-size` and `max-file`; its defaults are unbounded. See the [Docker JSON-file driver documentation](https://docs.docker.com/engine/logging/drivers/json-file/).
+The log rotation settings apply to the `local` driver. Do not switch to `json-file` without setting both `max-size` and `max-file`; its defaults are unbounded. See the [Docker JSON-file driver documentation](https://docs.docker.com/engine/logging/drivers/json-file/).
 
 ## Cloudflare diagnostic qlog and file logs
 
