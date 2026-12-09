@@ -1,12 +1,9 @@
-# Optional IPv6 overlay. Compose owns and creates this bridge network.
-# The DHCPv6-PD hook writes the current delegated GUA /64 to .env first.
-# No implicit ULA fallback is permitted.
+# Optional IPv6 overlay for the official-client bridge deployments.
+# Docker assigns a private ULA subnet automatically; IPv6 egress is NATed
+# through the Docker host. Use the macvlan gateway deployment for direct GUA.
 networks:
   default:
     driver: bridge
     enable_ipv6: true
-    ipam:
-      config:
-        - subnet: ${WARP_DOCKER_IPV6_SUBNET:?No delegated GUA /64 is available yet; wait for the DHCPv6-PD hook}
     driver_opts:
-      com.docker.network.bridge.gateway_mode_ipv6: "${WARP_DOCKER_IPV6_GATEWAY_MODE:-routed}"
+      com.docker.network.bridge.gateway_mode_ipv6: "nat"

@@ -1,34 +1,43 @@
 # Docker IPv6 / dual-stack setup
 
-IPv4-only is the default for the official-client bridge deployments. The optional `docker-compose.ipv6.yml` configures a normal Compose-managed Docker bridge network. The host-side PD hook only supplies the current delegated prefix; Compose creates and owns the network. In automatic mode, `WARP_DOCKER_IPV6_SUBNET` may remain empty. The macvlan gateway deployments also support IPv4-only operation; their IPv6 endpoint addresses are optional. IPv6 must be enabled in the Linux Docker Engine and available on the host's network before enabling a dual-stack deployment. Setting a container sysctl alone does not enable IPv6 in Docker.
+IPv4-only is the default for the official-client bridge deployments. Add `docker-compose.ipv6.yml` to enable IPv6 on the Compose-managed bridge. That bridge deliberately uses Docker's private ULA addressing with IPv6 NAT: containers do not need the ISP's changing GUA prefix, and outbound traffic is translated to the Docker host's current GUA.
 
-## 1. Enable IPv6 in the Docker daemon
+Use macvlan, not routed bridge mode, when a container itself needs a LAN-facing GUA or independently reachable IPv6 address. The gateway Compose deployments already use an external macvlan network; see [gateway-macvlan.md](gateway-macvlan.md).
 
-IPv6 networking is supported by Docker Engine on Linux hosts. Merge the following settings into the existing `/etc/docker/daemon.json`; do not replace other daemon options already in use:
+Docker Engine 27 or newer can automatically choose a host-specific ULA prefix for an IPv6-enabled user-defined bridge when no subnet is supplied. This repository intentionally does not hard-code an ULA in `.env` or Compose.
 
-~~~json
-{
-  "ipv6": true,
-  "fixed-cidr-v6": "fd00:dead:beef::/64"
-}
-~~~
+## 1. Enable IPv6 on the Compose bridge
 
-The `fixed-cidr-v6` value configures the default `docker0` bridge. Replace the example ULA prefix with a prefix that does not overlap any existing LAN, VPN, container or routed network. User-defined Compose bridge networks use their own IPAM allocation. This repository leaves the official-client bridge IPv4-only by default; the optional Compose override enables IPv6 on that bridge when requested.
-
-Restart Docker after editing the daemon configuration:
+No ISP prefix, DHCPv6-PD hook, static IPv6 subnet, or `fixed-cidr-v6` setting is needed for this bridge mode. Enable the overlay:
 
 ~~~bash
-sudo systemctl restart docker
-docker info
+docker compose -f docker-compose.yml -f docker-compose.ipv6.yml up -d --build
 ~~~
 
-Restarting Docker can stop/recreate running containers, so schedule this during a maintenance window.
+For the multi-client deployment:
+
+~~~bash
+docker compose -f docker-compose.official-multi.yml -f docker-compose.ipv6.yml up -d --build
+~~~
+
+The overlay sets `enable_ipv6: true` and `com.docker.network.bridge.gateway_mode_ipv6: nat`, while leaving IPAM subnet selection to Docker. Docker assigns a private ULA to this user-defined bridge. IPv6 outbound packets are source-NATed to the host's currently usable GUA; the containers themselves do not receive directly reachable GUAs.
+
+Inspect the allocated subnet and gateway mode:
+
+~~~bash
+docker network inspect warp-docker_default
+docker exec warp ip -6 addr
+docker exec warp ip -6 route
+~~~
+
+The project bridge remains IPv4-only when the overlay is omitted. Do not set `WARP_DOCKER_IPV6_SUBNET`: that variable and the previous DHCPv6-PD bridge hook are no longer used.
 
 ## 2. Enable host IPv6 forwarding
 
-For gateway deployments and bridge networks using native routed GUA mode, the host must have IPv6 enabled and the kernel must permit forwarding. On a Linux host, create `/etc/sysctl.d/90-warp-docker-ipv6.conf`:
+Docker's NATed IPv6 bridge requires host IPv6 forwarding and a working upstream IPv6 default route. Enable forwarding on Linux:
 
 ~~~ini
+# /etc/sysctl.d/90-warp-docker-ipv6.conf
 net.ipv6.conf.all.forwarding=1
 net.ipv6.conf.default.forwarding=1
 ~~~
@@ -39,54 +48,13 @@ Apply it:
 sudo sysctl --system
 ~~~
 
-If the host obtains its own upstream IPv6 address/default route through Router Advertisements (SLAAC), forwarding changes the kernel's default RA behavior. Set `accept_ra=2` on the actual upstream interface (replace `eno1` with the host's uplink):
+If the host obtains its IPv6 default route through Router Advertisements (SLAAC), forwarding changes the kernel's default RA behavior. Set `accept_ra=2` on the actual upstream interface (replace `eno1` with your uplink):
 
 ~~~bash
 sudo sysctl -w net.ipv6.conf.eno1.accept_ra=2
 ~~~
 
-Do not set this blindly on a host using static IPv6 or PPPoE; preserve the host's existing IPv6 routing design.
-
-## 3. Bridge-network SOCKS5 modes
-
-The official single-client and official multi-client Compose projects are IPv4-only by default. For dynamic GUA, configure the host's DHCPv6-PD client to invoke `scripts/odhcp6c-hook.sh` as its state script. The hook consumes the `PREFIXES` environment variable supplied by odhcp6c; it never infers a routed prefix from a single SLAAC/IA_NA address.
-
-Example for an odhcp6c-based host (adapt the interface and client configuration to your distribution):
-
-~~~sh
-odhcp6c -s /path/to/warp-docker/scripts/odhcp6c-hook.sh <wan-interface>
-~~~
-
-Start or enable the DHCPv6-PD client; do not run the IPv6 Compose `up` command while `WARP_DOCKER_IPV6_SUBNET` is still empty. When odhcp6c receives a usable delegated prefix and emits `bound`, the hook writes the prefix and starts Compose automatically. For manual mode, populate a real routed GUA /64 first, then run the Compose command directly.
-
-Set the project directory and options in `.env`:
-
-~~~dotenv
-WARP_DOCKER_IPV6_MODE=auto
-WARP_DOCKER_IPV6_SUBNET=
-WARP_DOCKER_IPV6_GATEWAY_MODE=routed
-WARP_DOCKER_IPV6_AUTO_REDEPLOY=1
-WARP_DOCKER_COMPOSE_FILE=docker-compose.yml
-~~~
-
-The DHCPv6-PD state hook selects a /64 from a delegated /62 or larger prefix; a delegated /64 is used as-is. For a larger prefix, `WARP_DOCKER_IPV6_SUBNET_INDEX` selects the /64 index (default 0). It writes the selected subnet to `.env`, then runs Compose with the IPv6 overlay. Compose itself creates and manages the bridge with `gateway_mode_ipv6=routed`; do not run `docker network create` manually. On the first `bound` event, the hook starts the deployment. When the prefix changes, it runs Compose down/up so the managed network is recreated. When PD is withdrawn or unavailable, it removes the optional IPv6 overlay and leaves the deployment IPv4-only. Therefore, do not run the IPv6 Compose command before the PD hook has populated `WARP_DOCKER_IPV6_SUBNET`; the hook starts it automatically after receiving a usable prefix. To test the parser without starting containers, pass the actual `PREFIXES` value currently exported by your DHCPv6-PD client and add `--no-redeploy`. Do not substitute a documentation-only prefix or a made-up GUA into the live `.env`.
-
-For a static deployment, set `WARP_DOCKER_IPV6_MODE=manual` and provide a dedicated routed GUA /64 in `WARP_DOCKER_IPV6_SUBNET`. Compose still creates and manages the network; simply run Compose with the IPv6 overlay. For the multi-client deployment, use `WARP_DOCKER_COMPOSE_FILE=docker-compose.official-multi.yml` and the matching base Compose file.
-
-**SLAAC-only limitation:** a single GUA address is not a delegated prefix. A /64 advertised on the physical LAN is normally on-link there and cannot safely be reused as a separate Docker bridge subnet without a deliberate NDP-proxy/route design. This implementation does not guess or reuse it. If the ISP supplies only a SLAAC address and no PD, IPv6 remains disabled rather than silently allocating ULA or causing an on-link conflict.
-
-### Native GUA routing (no NAT66)
-
-The selected /64 must be routed back to the Docker host. If the ISP/router delegates a larger prefix, make sure the chosen child /64 is routed to the Docker host or is otherwise reachable through the LAN router. Enable IPv6 forwarding and permit forwarding in the host firewall. For direct routing behavior, use Docker Engine 28.0 or newer.
-
-In routed mode, published IPv6 ports are reached directly on each container's GUA and container port. Restrict access with an IPv6 firewall: GOST SOCKS5 is unauthenticated by default.
-
-Test the single-client proxy over IPv4 and IPv6 from the Docker host:
-
-~~~bash
-curl --socks5-hostname 127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
-curl --socks5-hostname '[::1]:1080' https://cloudflare.com/cdn-cgi/trace
-~~~
+Do not set this blindly on a host using static IPv6 or PPPoE. Preserve the host's existing IPv6 routing design. Docker's NAT gateway mode uses the host address for outbound packets; no return route for a separate container GUA prefix is required.
 
 ## 4. Xray multi-profile SOCKS5 mode
 

@@ -31,7 +31,7 @@ Leave `WARP_GATEWAY_IPV6` and `XRAY_GATEWAY_IPV6` unset or commented out in `.en
 
 ### Dual-stack network
 
-For a dual-stack LAN, use a valid IPv6 prefix routed on your LAN. The example below uses ULA; a delegated GUA prefix is also valid when the upstream router routes it correctly:
+For a dual-stack LAN, use a valid IPv6 prefix routed on your LAN. This can be a ULA or a currently delegated GUA /64, provided the upstream router treats it as on-link/reachable for the macvlan parent network:
 
 ~~~bash
 docker network create -d macvlan --ipv6 \
@@ -43,10 +43,36 @@ docker network create -d macvlan --ipv6 \
   warp-macvlan
 ~~~
 
-Set `WARP_GATEWAY_IPV6` and/or `XRAY_GATEWAY_IPV6` in `.env` to an unused address inside that IPv6 subnet. The examples use `192.168.1.250` / `fd42:4242:2189:ac::250` for the official client and `192.168.1.251` / `fd42:4242:2189:ac::251` for Xray. Set `WARP_MACVLAN_NETWORK`, `WARP_GATEWAY_IPV4`, and `XRAY_GATEWAY_IPV4` to match your environment. Reserve static addresses so they cannot be handed to another LAN device.
+Set `WARP_GATEWAY_IPV6` and/or `XRAY_GATEWAY_IPV6` in `.env` to an unused address inside that IPv6 subnet. The examples use `192.168.1.250` / `fd42:4242:2189:ac::250` for the official client and `192.168.1.251` / `fd42:4242:2189:ac::251` for Xray. Set `WARP_MACVLAN_NETWORK`, `WARP_GATEWAY_IPV4`, and `XRAY_GATEWAY_IPV4` to match your environment. Reserve static addresses so they cannot be handed to another LAN device. For a changing ISP GUA prefix, recreate the external macvlan network with the current LAN /64 and update the selected IPv6 address, or use router-assigned SLAAC as described below.
 
 Replace `eno1`, the subnets and gateways with values from your LAN. For a tagged VLAN, use the VLAN interface (for example `eno1.100`) as the parent.
  
+### Router-assigned dynamic GUA with SLAAC
+
+Docker also supports router-assigned IPv6 addresses on a macvlan network without an IPv6 IPAM subnet. For this mode, create the macvlan network with the required IPv4 subnet only. Docker disables IPv6 on the attached endpoint by default, so the endpoint must be reconnected with the per-interface sysctl that enables Router Advertisements:
+
+~~~bash
+docker network create -d macvlan \
+  --subnet=192.168.1.0/24 \
+  --gateway=192.168.1.1 \
+  -o parent=eno1 \
+  warp-macvlan
+~~~
+
+After Compose has created the gateway container, reconnect its macvlan endpoint (replace the container and IPv4 address as appropriate):
+
+~~~bash
+docker network disconnect warp-macvlan warp-gateway
+docker network connect \
+  --ip 192.168.1.250 \
+  --driver-opt="com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.disable_ipv6=0" \
+  warp-macvlan warp-gateway
+~~~
+
+The container already sets `net.ipv6.conf.all.accept_ra=2`, so it can process router advertisements after IPv6 is enabled on the endpoint. It should then obtain a current GUA using SLAAC without putting the ISP prefix into Docker IPAM. Repeat the endpoint reconnect after Compose recreates the container/network endpoint. For Xray, substitute `warp-xray-gateway` and `192.168.1.251`.
+
+This is a router/SLAAC-managed address path: Docker does not select or preserve the GUA. The router's RA lifetime, firewall, and LAN policy determine reachability. This feature requires Docker support for per-endpoint sysctls.
+
 ## 2. Official Cloudflare client gateway
 
 ~~~bash
