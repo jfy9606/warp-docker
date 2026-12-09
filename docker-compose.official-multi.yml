@@ -25,6 +25,7 @@ x-warp-common: &warp-common
   environment:
     WARP_MODE: socks5
     WARP_SLEEP: 2
+    DEBUG_ENABLE_QLOG: ${DEBUG_ENABLE_QLOG:-0}
     GOST_ENABLE: "1"
     GOST_LISTEN_ADDR: ""
     GOST_ARGS: ""
