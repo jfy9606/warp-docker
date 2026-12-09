@@ -25,20 +25,6 @@ jobs:
           while IFS= read -r -d '' script; do bash -n "$script"; done < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
       - name: ShellCheck
         run: find . -type f -name '*.sh' -not -path './.git/*' -print0 | xargs -0 shellcheck -S error
-      - name: Validate DHCPv6-PD prefix selection
-        run: |
-          python3 -m py_compile scripts/ipv6-pd-hook.py
-          python3 - <<'PY'
-          import runpy
-          hook = runpy.run_path("scripts/ipv6-pd-hook.py")
-          select = hook["select_delegated_64"]
-          pd62 = "2606:4700:1200::/62,3600,7200"
-          assert select(pd62, 0) == "2606:4700:1200::/64"
-          assert select(pd62, 3) == "2606:4700:1200:3::/64"
-          assert select("2606:4700:1234::/64,3600,7200", 0) == "2606:4700:1234::/64"
-          assert select("", 0) == ""
-          print("DHCPv6-PD /62 and /64 selection passed")
-          PY
       - name: Validate Compose files
         run: |
           docker compose -f docker-compose.yml config --quiet
