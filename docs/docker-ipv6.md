@@ -1,6 +1,6 @@
 # Docker IPv6 / dual-stack setup
 
-IPv4-only is the default for the official-client bridge deployments. The optional `docker-compose.ipv6.yml` attaches to an external Docker bridge network created by the host-side PD hook. In automatic mode, `WARP_DOCKER_IPV6_SUBNET` may remain empty. The macvlan gateway deployments also support IPv4-only operation; their IPv6 endpoint addresses are optional. IPv6 must be enabled in the Linux Docker Engine and available on the host's network before enabling a dual-stack deployment. Setting a container sysctl alone does not enable IPv6 in Docker.
+IPv4-only is the default for the official-client bridge deployments. The optional `docker-compose.ipv6.yml` configures a normal Compose-managed Docker bridge network. The host-side PD hook only supplies the current delegated prefix; Compose creates and owns the network. In automatic mode, `WARP_DOCKER_IPV6_SUBNET` may remain empty. The macvlan gateway deployments also support IPv4-only operation; their IPv6 endpoint addresses are optional. IPv6 must be enabled in the Linux Docker Engine and available on the host's network before enabling a dual-stack deployment. Setting a container sysctl alone does not enable IPv6 in Docker.
 
 ## 1. Enable IPv6 in the Docker daemon
 
@@ -67,22 +67,13 @@ WARP_DOCKER_IPV6_AUTO_REDEPLOY=1
 WARP_DOCKER_COMPOSE_FILE=docker-compose.yml
 ~~~
 
-The hook selects a /64 from a delegated /62 or larger prefix; a delegated /64 is used as-is. For a larger prefix, `WARP_DOCKER_IPV6_SUBNET_INDEX` selects the /64 index (default 0). It writes the selected subnet to `.env`, creates the external bridge network with `gateway_mode_ipv6=routed`, then recreates the Compose deployment. When PD is withdrawn or unavailable, it removes the optional IPv6 overlay and leaves the deployment IPv4-only. The hook can be tested without redeployment using:
+The DHCPv6-PD state hook selects a /64 from a delegated /62 or larger prefix; a delegated /64 is used as-is. For a larger prefix, `WARP_DOCKER_IPV6_SUBNET_INDEX` selects the /64 index (default 0). It writes the selected subnet to `.env`, then runs Compose with the IPv6 overlay. Compose itself creates and manages the bridge with `gateway_mode_ipv6=routed`; do not run `docker network create` manually. On the first `bound` event, the hook starts the deployment. When the prefix changes, it runs Compose down/up so the managed network is recreated. When PD is withdrawn or unavailable, it removes the optional IPv6 overlay and leaves the deployment IPv4-only. Therefore, do not run the IPv6 Compose command before the PD hook has populated `WARP_DOCKER_IPV6_SUBNET`; the hook starts it automatically after receiving a usable prefix. The hook can be tested without redeployment using:
 
 ~~~sh
 PREFIXES="2001:db8:1234:5600::/62,3600,7200" scripts/ipv6-pd-hook.py bound --no-redeploy
 ~~~
 
-For a static deployment, set `WARP_DOCKER_IPV6_MODE=manual`, provide a dedicated routed GUA /64 in `WARP_DOCKER_IPV6_SUBNET`, and create the external network yourself:
-
-~~~sh
-docker network create --driver bridge --ipv6 \
-  --subnet="$WARP_DOCKER_IPV6_SUBNET" \
-  --opt com.docker.network.bridge.gateway_mode_ipv6=routed \
-  "$WARP_DOCKER_IPV6_NETWORK"
-~~~
-
-Then add `-f docker-compose.ipv6.yml` to the Compose command. For the multi-client deployment, use `WARP_DOCKER_COMPOSE_FILE=docker-compose.official-multi.yml` and the matching base Compose file.
+For a static deployment, set `WARP_DOCKER_IPV6_MODE=manual` and provide a dedicated routed GUA /64 in `WARP_DOCKER_IPV6_SUBNET`. Compose still creates and manages the network; simply run Compose with the IPv6 overlay. For the multi-client deployment, use `WARP_DOCKER_COMPOSE_FILE=docker-compose.official-multi.yml` and the matching base Compose file.
 
 **SLAAC-only limitation:** a single GUA address is not a delegated prefix. A /64 advertised on the physical LAN is normally on-link there and cannot safely be reused as a separate Docker bridge subnet without a deliberate NDP-proxy/route design. This implementation does not guess or reuse it. If the ISP supplies only a SLAAC address and no PD, IPv6 remains disabled rather than silently allocating ULA or causing an on-link conflict.
 

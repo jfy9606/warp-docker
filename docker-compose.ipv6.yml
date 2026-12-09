@@ -1,6 +1,12 @@
-# Optional IPv6 overlay. The host-side PD hook creates this external network
-# with the current delegated GUA /64. No ULA or static prefix is synthesized.
+# Optional IPv6 overlay. Compose owns and creates this bridge network.
+# The DHCPv6-PD hook writes the current delegated GUA /64 to .env first.
+# No implicit ULA fallback is permitted.
 networks:
   default:
-    external: true
-    name: ${WARP_DOCKER_IPV6_NETWORK:-warp-docker-ipv6}
+    driver: bridge
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: ${WARP_DOCKER_IPV6_SUBNET:?No delegated GUA /64 is available yet; wait for the DHCPv6-PD hook}
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv6: "${WARP_DOCKER_IPV6_GATEWAY_MODE:-routed}"
