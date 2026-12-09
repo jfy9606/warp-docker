@@ -13,6 +13,10 @@ The project has two independent provider choices and two network-delivery choice
 
 Use the simple Compose file for a single official-client SOCKS5 endpoint. The dedicated macvlan gateway files are L3 gateway deployments; they are not overlays on the host-network SOCKS configurations.
 
+## Runtime logging and storage
+
+All containers discard stdout/stderr by default using Docker's `none` logging driver. This prevents container logs from accumulating on the Docker data partition; `docker logs` is therefore unavailable in the default configuration. For temporary troubleshooting, set `WARP_LOG_DRIVER=local` and recreate the service to use Docker's rotating local log driver. See [runtime logging and storage](docs/logging.md).
+
 ## IPv6 / dual-stack networking
 
 IPv4-only is the default for the official-client bridge projects: they do not allocate an IPv6 subnet unless you explicitly opt in. To enable dual-stack, set your own `WARP_DOCKER_IPV6_SUBNET` in `.env` and add `-f docker-compose.ipv6.yml` to the Compose command. For native routed IPv6 without NAT66, use a dedicated ISP-delegated GUA /64 and set `WARP_DOCKER_IPV6_GATEWAY_MODE=routed`; this requires a return route on the LAN router via the Docker host, IPv6 forwarding, and Docker Engine 28.0 or newer for reliable remote routed-GUA access. Xray SOCKS inbounds use `::`, which accepts IPv6 and IPv4. The macvlan gateway deployments also accept IPv6 addresses when their external network and upstream LAN routing are configured accordingly.
