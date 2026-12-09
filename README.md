@@ -15,7 +15,7 @@ Use the simple Compose file for a single official-client SOCKS5 endpoint. The de
 
 ## Runtime logging and storage
 
-All containers discard stdout/stderr by default using Docker's `none` logging driver. This prevents container logs from accumulating on the Docker data partition; `docker logs` is therefore unavailable in the default configuration. For temporary troubleshooting, set `WARP_LOG_DRIVER=local` and recreate the service to use Docker's rotating local log driver. See [runtime logging and storage](docs/logging.md).
+All containers discard stdout/stderr by default using Docker's `none` logging driver. This prevents Docker container logs from accumulating on the data partition; `docker logs` is therefore unavailable by default. Official WARP containers also keep `/var/log/cloudflare-warp` on a 16 MiB tmpfs. For temporary troubleshooting, set `WARP_LOG_DRIVER=local` and recreate the service to use Docker's rotating local log driver. See [runtime logging and storage](docs/logging.md).
 
 ## IPv6 / dual-stack networking
 
