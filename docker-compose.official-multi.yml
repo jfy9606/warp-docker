@@ -11,10 +11,10 @@ x-warp-common: &warp-common
   image: warp-docker:latest
   logging:
     driver: ${WARP_LOG_DRIVER:-local}
-      options:
-        max-size: "${WARP_LOG_MAX_SIZE:-5m}"
-        max-file: "${WARP_LOG_MAX_FILE:-3}"
-        compress: "true"
+    options:
+      max-size: "${WARP_LOG_MAX_SIZE:-5m}"
+      max-file: "${WARP_LOG_MAX_FILE:-3}"
+      compress: "true"
   tmpfs:
     - /var/log/cloudflare-warp:rw,nosuid,nodev,size=16m,mode=1777
   restart: always
