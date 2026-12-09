@@ -34,7 +34,7 @@ jobs:
           select = hook["select_delegated_64"]
           pd62 = "2606:4700:1200::/62,3600,7200"
           assert select(pd62, 0) == "2606:4700:1200::/64"
-          assert select(pd62, 3) == "2606:4700:1203::/64"
+          assert select(pd62, 3) == "2606:4700:1200:3::/64"
           assert select("2606:4700:1234::/64,3600,7200", 0) == "2606:4700:1234::/64"
           assert select("", 0) == ""
           print("DHCPv6-PD /62 and /64 selection passed")
