@@ -72,10 +72,10 @@ warp-cli --accept-tos mode warp
 warp-cli --accept-tos connect
 sleep "$WARP_SLEEP"
 
-if [[ -z "${DEBUG_ENABLE_QLOG:-}" ]]; then
-    warp-cli --accept-tos debug qlog disable || true
-else
+if [[ "${DEBUG_ENABLE_QLOG:-0}" == "1" ]]; then
     warp-cli --accept-tos debug qlog enable || true
+else
+    warp-cli --accept-tos debug qlog disable || true
 fi
 
 ensure_nft_table() {
